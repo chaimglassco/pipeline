@@ -8,12 +8,24 @@ function tokens(text: string) {
     .filter(token => token.length > 1 && !STOP_WORDS.has(token));
 }
 
-/** A term is covered when every meaningful word in it appears in one of our product names. */
-export function isCoveredByCatalog(term: string, productNames: string[]) {
+export type DiscoveryCatalogProduct = { name: string; sku?: string; tag?: string };
+
+/**
+ * A term is one we already sell when it names a product line (all words of a tag, e.g. "lead came for stained glass"),
+ * names a product (all words of its name), or every word in it appears in one product's tag, name and SKU.
+ */
+export function isCoveredByCatalog(term: string, catalog: DiscoveryCatalogProduct[]) {
   const words = tokens(term);
-  return productNames.some(name => {
-    const nameWords = new Set(tokens(name));
-    return words.every(word => nameWords.has(word));
+  const termWords = new Set(words);
+  const named = (phrase: string) => {
+    // Sizes and counts ("3/16", "2") do not identify a product on their own, so only real words count.
+    const phraseWords = tokens(phrase).filter(word => /^[a-z]+$/.test(word));
+    return phraseWords.length >= 2 && phraseWords.every(word => termWords.has(word)) || phraseWords.length === 1 && tokens(phrase).length === 1 && termWords.has(phraseWords[0]);
+  };
+  return catalog.some(product => {
+    if (named(product.tag ?? "") || named(product.name)) return true;
+    const productWords = new Set(tokens(`${product.tag ?? ""} ${product.name} ${product.sku ?? ""}`));
+    return words.length > 0 && words.every(word => productWords.has(word));
   });
 }
 
@@ -21,7 +33,7 @@ export function isCoveredByCatalog(term: string, productNames: string[]) {
  * Merges search terms found across our ASINs and keeps the ones no product we sell already covers:
  * a term that produced any order for any of our products is one we already sell. Most-clicked first.
  */
-export function discoverProductTerms(found: { productName: string; terms: DiscoveryTermRow[] }[], productNames: string[]): DiscoveryCandidate[] {
+export function discoverProductTerms(found: { productName: string; terms: DiscoveryTermRow[] }[], catalog: DiscoveryCatalogProduct[]): DiscoveryCandidate[] {
   const merged = new Map<string, DiscoveryCandidate>();
   for (const { productName, terms } of found) {
     for (const row of terms) {
@@ -34,6 +46,6 @@ export function discoverProductTerms(found: { productName: string; terms: Discov
     }
   }
   return [...merged.values()]
-    .filter(candidate => candidate.orders === 0 && !isCoveredByCatalog(candidate.term, productNames))
+    .filter(candidate => candidate.orders === 0 && !isCoveredByCatalog(candidate.term, catalog))
     .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || b.spend - a.spend);
 }
