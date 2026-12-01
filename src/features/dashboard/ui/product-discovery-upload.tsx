@@ -78,7 +78,14 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   return <section className={`${styles.compareCard} ${ws.card}`} aria-labelledby="product-discovery-upload-heading">
     <div className={ws.cardTitle}>
       <h3 id="product-discovery-upload-heading"><Upload aria-hidden="true" />Product Discovery</h3>
-      <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => input.current?.click()}>{result ? "Upload another file" : "Upload bulk file"}</button>
+      <div style={{ display: "flex", gap: 8 }}>
+        {result ? <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => {
+          if (!window.confirm(`Remove ${result.fileName} and its product ideas? AI-sorted ideas are lost; upload the file again to rebuild the rest.`)) return;
+          setResult(null); setError(null);
+          try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* nothing saved to remove */ }
+        }}>Remove file</button> : null}
+        <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => input.current?.click()}>{result ? "Replace file" : "Upload bulk file"}</button>
+      </div>
       <input ref={input} type="file" accept=".xlsx,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readFile(file); }} />
     </div>
     <p>Upload an Amazon Ads bulk file that includes search term data (30 to 60 days works best). Searches that got ad clicks but no order are grouped into product ideas we do not sell yet. What we sell is read from the Product Ad rows of the same file. The file is read in this browser and is not uploaded to the server.</p>
