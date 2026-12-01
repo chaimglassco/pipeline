@@ -16,7 +16,11 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   const remove = () => screen.getByRole("button", { name: /^Remove \d/ });
   expect(keep()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Must contain 1"), { target: { value: "LEAD" } });
-  fireEvent.change(screen.getByLabelText(/Exclude words/), { target: { value: "kit, " } });
+  fireEvent.change(screen.getByLabelText("Exclude 1"), { target: { value: "kit" } });
+  // Filling the last box adds another, so filters are not limited to a fixed number.
+  expect(screen.queryByLabelText("Must contain 3")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Must contain 2"), { target: { value: "came" } });
+  expect(screen.getByLabelText("Must contain 3")).toHaveValue("");
   expect(keep()).toHaveTextContent("Keep 1");
   expect(remove()).toHaveTextContent("Remove 1");
   expect(within(screen.getByRole("row", { name: /lead came kit/ })).getByText("EXCLUDE")).toBeVisible();
