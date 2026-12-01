@@ -5,7 +5,7 @@ import { withPpcBasePath } from "@/lib/glassco-apps";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { importAuditReport } from "../data/audit-import-client";
 import type { DiscoveryCatalogProduct } from "../domain/product-discovery";
-import { discoverFromBulk, ideaFromTerms, type IdeaTerm, type IdeaVerdict, type ProductIdea } from "../domain/product-discovery-ideas";
+import { discoverFromBulk, ideaFromTerms, IDEA_VERDICTS, type IdeaTerm, type IdeaVerdict, type ProductIdea } from "../domain/product-discovery-ideas";
 import styles from "./account-campaign-compare.module.css";
 import ws from "./ppc-performance-workspace.module.css";
 import w from "./weekly-import-dialog.module.css";
@@ -28,6 +28,9 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   const [busy, setBusy] = useState<string | null>(null);
   const [percent, setPercent] = useState(0);
   const [tab, setTab] = useState<"ideas" | "terms">("ideas");
+  const [verdict, setVerdict] = useState("");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<"" | "clicks" | "spend" | "size">("");
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -75,6 +78,14 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   // Every search in one list, like the Search terms sheet: idea by idea, then the searches no idea covers yet.
   const termRows = result ? [...result.ideas.flatMap(idea => idea.terms.map(term => ({ ...term, idea: idea.name, verdict: idea.verdict as string }))), ...result.unsorted.map(term => ({ ...term, idea: "", verdict: "" }))] : [];
   const ideaTerms = termRows.length - (result?.unsorted.length ?? 0);
+  // One filter bar drives both tabs: verdict, text search, and sort ("size" is search-term count for ideas, impressions for searches).
+  const needle = search.trim().toLowerCase();
+  const shown = <Row extends { verdict: string; clicks: number; spend: number }>(rows: Row[], text: (row: Row) => string, size: (row: Row) => number) => {
+    const kept = rows.filter(row => (!verdict || (verdict === "none" ? !row.verdict : row.verdict === verdict)) && (!needle || text(row).toLowerCase().includes(needle)));
+    return sort ? [...kept].sort((a, b) => sort === "size" ? size(b) - size(a) : b[sort] - a[sort]) : kept;
+  };
+  const shownIdeas = shown(result?.ideas ?? [], idea => `${idea.name} ${idea.terms.map(term => term.term).join(" ")}`, idea => idea.terms.length);
+  const shownTerms = shown(termRows, row => `${row.term} ${row.idea} ${(row.foundVia ?? []).join(" ")}`, row => row.impressions);
   return <section className={`${styles.compareCard} ${ws.card}`} aria-labelledby="product-discovery-upload-heading">
     <div className={ws.cardTitle}>
       <h3 id="product-discovery-upload-heading"><Upload aria-hidden="true" />Product Discovery</h3>
@@ -100,10 +111,17 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
         <button type="button" role="tab" aria-selected={tab === "ideas"} onClick={() => setTab("ideas")}>Product ideas <span>{count.format(result.ideas.length)}</span></button>
         <button type="button" role="tab" aria-selected={tab === "terms"} onClick={() => setTab("terms")}>Search terms <span>{count.format(termRows.length)}</span></button>
       </div>
-      {tab === "ideas" ? !result.ideas.length ? <p>No product ideas were found in this file.</p> : <div className={ws.discoveryTableWrap}>
+      <div className={ws.discoveryFilters}>
+        <label>Verdict<select value={verdict} onChange={event => setVerdict(event.target.value)}><option value="">All verdicts</option>{IDEA_VERDICTS.map(option => <option key={option} value={option}>{option}</option>)}<option value="none">Not sorted yet</option></select></label>
+        <label>Search<input type="search" value={search} placeholder="Idea or search term" onChange={event => setSearch(event.target.value)} /></label>
+        <label>Sort by<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="">Default order</option><option value="clicks">Most clicks</option><option value="spend">Most ad spend</option><option value="size">{tab === "ideas" ? "Most search terms" : "Most impressions"}</option></select></label>
+        {verdict || search || sort ? <button type="button" className={ws.secondaryButton} onClick={() => { setVerdict(""); setSearch(""); setSort(""); }}>Clear</button> : null}
+        <small role="status">Showing {count.format(tab === "ideas" ? shownIdeas.length : shownTerms.length)} of {count.format(tab === "ideas" ? result.ideas.length : termRows.length)}</small>
+      </div>
+      {tab === "ideas" ? !shownIdeas.length ? <p>{result.ideas.length ? "No product ideas match these filters." : "No product ideas were found in this file."}</p> : <div className={ws.discoveryTableWrap}>
         <table aria-label="Product ideas" className={ws.discoveryTable}>
           <thead><tr><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Ad spend</th><th scope="col" data-number>Search terms</th><th scope="col">Top searches</th></tr></thead>
-          <tbody>{result.ideas.map(idea => <tr key={`${idea.source}:${idea.name}`}>
+          <tbody>{shownIdeas.map(idea => <tr key={`${idea.source}:${idea.name}`}>
             <th scope="row">{idea.name}{idea.source === "ai" ? " (AI)" : ""}</th>
             <td><span className={ws.discoveryVerdict} data-verdict={idea.verdict === "Not sold" ? "new" : idea.verdict.startsWith("Check") ? "check" : "variant"}>{idea.verdict}</span></td>
             <td data-number>{count.format(idea.clicks)}</td><td data-number>{money.format(idea.spend)}</td><td data-number>{count.format(idea.terms.length)}</td>
@@ -115,14 +133,14 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
         <div className={ws.discoveryTableWrap}>
           <table aria-label="Search terms" className={ws.discoveryTable}>
             <thead><tr><th scope="col">Search term</th><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Impressions</th><th scope="col" data-number>Ad spend</th><th scope="col">Found via (portfolio)</th></tr></thead>
-            <tbody>{termRows.slice(0, SHOWN).map(row => <tr key={`${row.idea}:${row.term}`}>
+            <tbody>{shownTerms.slice(0, SHOWN).map(row => <tr key={`${row.idea}:${row.term}`}>
               <th scope="row">{row.term}</th><td>{row.idea || "Not sorted yet"}</td><td>{row.verdict || "—"}</td>
               <td data-number>{count.format(row.clicks)}</td><td data-number>{count.format(row.impressions)}</td><td data-number>{money.format(row.spend)}</td>
               <td>{(row.foundVia ?? []).join("; ")}</td>
             </tr>)}</tbody>
           </table>
         </div>
-        {termRows.length > SHOWN ? <p>Showing the first {count.format(SHOWN)} of {count.format(termRows.length)} searches.</p> : null}
+        {shownTerms.length > SHOWN ? <p>Showing the first {count.format(SHOWN)} of {count.format(shownTerms.length)} searches.</p> : null}
       </>}
     </> : null}
   </section>;
