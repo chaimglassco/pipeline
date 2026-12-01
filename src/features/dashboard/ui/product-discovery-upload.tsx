@@ -11,8 +11,8 @@ import ws from "./ppc-performance-workspace.module.css";
 import w from "./weekly-import-dialog.module.css";
 
 type Result = { ranAt: string; fileName: string; start: string; end: string; searchTerms: number; ideas: ProductIdea[]; unsorted: IdeaTerm[]; catalog: string[] };
-const STORAGE_KEY = "glassco.ppcBulkDiscovery.v1";
-const SHOWN = 200;
+const STORAGE_KEY = "glassco.ppcBulkDiscovery.v2"; // v1 search terms had no "found via" portfolios
+const SHOWN = 1000;
 const AI_BATCH = 400; // matches the limit of /api/dashboard/product-discovery/ideas
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const count = new Intl.NumberFormat("en-US");
@@ -27,6 +27,7 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   const [result, setResult] = useState<Result | null>(() => typeof window === "undefined" ? null : savedResult());
   const [busy, setBusy] = useState<string | null>(null);
   const [percent, setPercent] = useState(0);
+  const [tab, setTab] = useState<"ideas" | "terms">("ideas");
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -71,7 +72,9 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
     } finally { setBusy(null); }
   };
 
-  const ideaTerms = result?.ideas.reduce((sum, idea) => sum + idea.terms.length, 0) ?? 0;
+  // Every search in one list, like the Search terms sheet: idea by idea, then the searches no idea covers yet.
+  const termRows = result ? [...result.ideas.flatMap(idea => idea.terms.map(term => ({ ...term, idea: idea.name, verdict: idea.verdict as string }))), ...result.unsorted.map(term => ({ ...term, idea: "", verdict: "" }))] : [];
+  const ideaTerms = termRows.length - (result?.unsorted.length ?? 0);
   return <section className={`${styles.compareCard} ${ws.card}`} aria-labelledby="product-discovery-upload-heading">
     <div className={ws.cardTitle}>
       <h3 id="product-discovery-upload-heading"><Upload aria-hidden="true" />Product Discovery</h3>
@@ -86,23 +89,34 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
     </div> : null}
     {result ? <>
       <p>{result.fileName}{result.start ? ` · ${result.start} – ${result.end}` : ""} · {count.format(result.searchTerms)} searches read · {count.format(result.catalog.length)} products we sell · {count.format(result.ideas.length)} ideas from {count.format(ideaTerms)} searches · read {new Date(result.ranAt).toLocaleString()}</p>
-      {!result.ideas.length ? <p>No product ideas were found in this file.</p> : <div style={{ overflowX: "auto" }}>
-        <table aria-label="Product ideas from the bulk file" className={ws.weeklyTable}>
-          <thead><tr>{["Product idea", "Verdict", "Clicks", "Ad spend", "Searches"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <div className={ws.discoveryTabs} role="tablist" aria-label="Product Discovery views">
+        <button type="button" role="tab" aria-selected={tab === "ideas"} onClick={() => setTab("ideas")}>Product ideas <span>{count.format(result.ideas.length)}</span></button>
+        <button type="button" role="tab" aria-selected={tab === "terms"} onClick={() => setTab("terms")}>Search terms <span>{count.format(termRows.length)}</span></button>
+      </div>
+      {tab === "ideas" ? !result.ideas.length ? <p>No product ideas were found in this file.</p> : <div className={ws.discoveryTableWrap}>
+        <table aria-label="Product ideas" className={ws.discoveryTable}>
+          <thead><tr><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Ad spend</th><th scope="col" data-number>Search terms</th><th scope="col">Top searches</th></tr></thead>
           <tbody>{result.ideas.map(idea => <tr key={`${idea.source}:${idea.name}`}>
-            <th scope="row"><details><summary>{idea.name}{idea.source === "ai" ? " (AI)" : ""}</summary><ul>{idea.terms.map(term => <li key={term.term}>{term.term} · {count.format(term.clicks)} clicks · {money.format(term.spend)}</li>)}</ul></details></th>
-            <td>{idea.verdict}</td><td>{count.format(idea.clicks)}</td><td>{money.format(idea.spend)}</td><td>{count.format(idea.terms.length)}</td>
+            <th scope="row">{idea.name}{idea.source === "ai" ? " (AI)" : ""}</th>
+            <td><span className={ws.discoveryVerdict} data-verdict={idea.verdict === "Not sold" ? "new" : idea.verdict.startsWith("Check") ? "check" : "variant"}>{idea.verdict}</span></td>
+            <td data-number>{count.format(idea.clicks)}</td><td data-number>{money.format(idea.spend)}</td><td data-number>{count.format(idea.terms.length)}</td>
+            <td>{idea.terms.slice(0, 3).map(term => term.term).join(", ")}</td>
           </tr>)}</tbody>
         </table>
-      </div>}
-      {result.unsorted.length ? <p>{count.format(result.unsorted.length)} more searches match no idea yet. <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => void sortWithAi()}>Sort the top {count.format(Math.min(AI_BATCH, result.unsorted.length))} with AI</button> This sends those search terms and our product names to the AI model.</p> : null}
-      {result.unsorted.length ? <div style={{ overflowX: "auto" }}>
-        <table aria-label="Searches with no idea yet" className={ws.weeklyTable}>
-          <thead><tr>{["Search term", "Clicks", "Impressions", "Ad spend"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{result.unsorted.slice(0, SHOWN).map(term => <tr key={term.term}><th scope="row">{term.term}</th><td>{count.format(term.clicks)}</td><td>{count.format(term.impressions)}</td><td>{money.format(term.spend)}</td></tr>)}</tbody>
-        </table>
-        {result.unsorted.length > SHOWN ? <p>Showing the top {SHOWN} of {count.format(result.unsorted.length)} searches.</p> : null}
-      </div> : null}
+      </div> : <>
+        {result.unsorted.length ? <p>{count.format(result.unsorted.length)} searches match no idea yet. <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => void sortWithAi()}>Sort the top {count.format(Math.min(AI_BATCH, result.unsorted.length))} with AI</button> This sends those search terms and our product names to the AI model.</p> : null}
+        <div className={ws.discoveryTableWrap}>
+          <table aria-label="Search terms" className={ws.discoveryTable}>
+            <thead><tr><th scope="col">Search term</th><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Impressions</th><th scope="col" data-number>Ad spend</th><th scope="col">Found via (portfolio)</th></tr></thead>
+            <tbody>{termRows.slice(0, SHOWN).map(row => <tr key={`${row.idea}:${row.term}`}>
+              <th scope="row">{row.term}</th><td>{row.idea || "Not sorted yet"}</td><td>{row.verdict || "—"}</td>
+              <td data-number>{count.format(row.clicks)}</td><td data-number>{count.format(row.impressions)}</td><td data-number>{money.format(row.spend)}</td>
+              <td>{(row.foundVia ?? []).join("; ")}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {termRows.length > SHOWN ? <p>Showing the first {count.format(SHOWN)} of {count.format(termRows.length)} searches.</p> : null}
+      </>}
     </> : null}
   </section>;
 }

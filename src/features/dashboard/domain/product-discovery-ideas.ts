@@ -3,7 +3,8 @@ import { isCoveredByCatalog, type DiscoveryCatalogProduct } from "./product-disc
 
 export const IDEA_VERDICTS = ["Not sold", "Size or type we don't carry", "Check: we resell something close"] as const;
 export type IdeaVerdict = typeof IDEA_VERDICTS[number];
-export type IdeaTerm = { term: string; clicks: number; impressions: number; spend: number };
+/** `foundVia` lists the portfolios (or campaigns, when a row has no portfolio) whose ads showed for the search. */
+export type IdeaTerm = { term: string; clicks: number; impressions: number; spend: number; foundVia: string[] };
 export type ProductIdea = { name: string; verdict: IdeaVerdict; source: "rule" | "ai"; clicks: number; spend: number; terms: IdeaTerm[] };
 export type BulkDiscovery = { ideas: ProductIdea[]; unsorted: IdeaTerm[]; catalog: string[]; searchTerms: number };
 
@@ -65,9 +66,11 @@ export function discoverFromBulk(ads: AuditAd[], known: DiscoveryCatalogProduct[
     const term = cleanTerm(ad.query);
     // Placement rows repeat a search term's totals split by placement, so they are not counted again.
     if (!term || ad.placement || isAsinTarget(term)) continue;
+    const via = ad.portfolio || ad.campaign;
     const current = merged.get(term);
-    if (!current) { merged.set(term, { term, clicks: ad.clicks, impressions: ad.impressions, spend: ad.spend, orders: ad.orders }); continue; }
+    if (!current) { merged.set(term, { term, clicks: ad.clicks, impressions: ad.impressions, spend: ad.spend, orders: ad.orders, foundVia: [via] }); continue; }
     current.clicks += ad.clicks; current.impressions += ad.impressions; current.spend += ad.spend; current.orders += ad.orders;
+    if (!current.foundVia.includes(via)) current.foundVia.push(via);
   }
   const catalogProducts = [...catalog.map(name => ({ name })), ...known];
   const grouped = new Map<IdeaRule, IdeaTerm[]>();

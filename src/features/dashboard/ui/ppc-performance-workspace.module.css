@@ -411,3 +411,22 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
     .saveArea { grid-column: -2; grid-row: 1; }
   }
 }
+
+/* Product Discovery: tabs and readable tables (the weekly table's fixed, sticky first column does not fit long text). */
+.discoveryTabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border, #e4e4e7); }
+.discoveryTabs button { display: flex; align-items: center; gap: 6px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; padding: 8px 12px; color: #52525b; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.discoveryTabs button[aria-selected="true"] { border-bottom-color: #09090b; color: #09090b; }
+.discoveryTabs button:focus-visible { outline: 2px solid #0759d4; outline-offset: -2px; }
+.discoveryTabs button span { border-radius: 99px; background: #f4f4f5; padding: 1px 7px; color: #52525b; font-size: 11px; }
+.discoveryTableWrap { max-height: 70vh; overflow: auto; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; }
+.discoveryTable { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; line-height: 1.4; }
+.discoveryTable th, .discoveryTable td { border-bottom: 1px solid #edf0f4; padding: 8px 12px; text-align: left; vertical-align: top; font-weight: 400; }
+.discoveryTable thead th { position: sticky; top: 0; z-index: 1; background: #f3f3f3; color: #27272a; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.discoveryTable tbody th { min-width: 220px; color: #09090b; font-weight: 600; }
+.discoveryTable [data-number] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.discoveryTable tbody tr:hover { background: #fafafa; }
+.discoveryTable tbody tr:last-child th, .discoveryTable tbody tr:last-child td { border-bottom: 0; }
+.discoveryVerdict { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.discoveryVerdict[data-verdict="new"] { background: #dcfce7; color: #166534; }
+.discoveryVerdict[data-verdict="variant"] { background: #fef3c7; color: #92400e; }
+.discoveryVerdict[data-verdict="check"] { background: #e0e7ff; color: #3730a3; }

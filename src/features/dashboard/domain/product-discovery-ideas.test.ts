@@ -8,7 +8,7 @@ const productAd = (sku: string) => ad({ entity: "productad", sku, spend: 0, clic
 describe("product ideas from a bulk file", () => {
   const found = discoverFromBulk([
     productAd("Glassco 1/8 U Channel 2Ft ea 12 Pack"), productAd("Whiting Powder 16 oz"), productAd("Whiting Powder 16 oz"),
-    ad({ query: "Faux  Stained Glass Leading", clicks: 4, spend: 2 }), ad({ query: "faux stained glass leading", campaignId: "2", clicks: 3, spend: 1 }),
+    ad({ query: "Faux  Stained Glass Leading", clicks: 4, spend: 2 }), ad({ query: "faux stained glass leading", campaignId: "2", portfolio: "Lead Came", clicks: 3, spend: 1 }),
     ad({ query: "lead strips for stained glass", clicks: 2 }),
     ad({ query: "zinc came 1/4", clicks: 5 }), ad({ query: "1/8 u zinc came" }), ad({ query: "1/8 h zinc came" }),
     ad({ query: "gel flux for stained glass", orders: 1, sales: 12 }),
@@ -26,6 +26,7 @@ describe("product ideas from a bulk file", () => {
       ["Zinc came: H channel and sizes beyond 1/8 U", 6, ["zinc came 1/4", "1/8 h zinc came"]],
     ]);
     expect(found.ideas[0]).toMatchObject({ verdict: "Not sold", source: "rule", spend: 4 });
+    expect(found.ideas[0].terms[0].foundVia).toEqual(["Campaign", "Lead Came"]); // portfolio when the row has one, else campaign
   });
 
   it("drops searches with an order, ASIN targets, the zinc size we sell and searches the catalog covers", () => {
@@ -39,6 +40,6 @@ describe("product ideas from a bulk file", () => {
   });
 
   it("adds up an idea's terms", () => {
-    expect(ideaFromTerms("Idea", "Not sold", "ai", [{ term: "a", clicks: 1, impressions: 5, spend: 0.5 }, { term: "b", clicks: 3, impressions: 9, spend: 1 }])).toMatchObject({ clicks: 4, spend: 1.5, terms: [{ term: "b" }, { term: "a" }] });
+    expect(ideaFromTerms("Idea", "Not sold", "ai", [{ term: "a", clicks: 1, impressions: 5, spend: 0.5, foundVia: [] }, { term: "b", clicks: 3, impressions: 9, spend: 1, foundVia: [] }])).toMatchObject({ clicks: 4, spend: 1.5, terms: [{ term: "b" }, { term: "a" }] });
   });
 });
