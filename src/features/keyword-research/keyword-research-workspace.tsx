@@ -12,7 +12,7 @@ const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD
 type Tab = "pending" | "bank" | "removed";
 type Source = "h10" | "sqp" | "bulk";
 const TAG_ORDER: Record<KeywordTag, number> = { KEEP: 0, EXCLUDE: 1, "": 2 };
-const TAB_LABELS: Record<Tab, string> = { pending: "Keywords to sort", bank: "Keyword Bank", removed: "Removed Keywords" };
+const TAB_LABELS: Record<Tab, string> = { pending: "Keyword Source", bank: "Relevant Keywords", removed: "Removed Keywords" };
 
 /**
  * One field for a list of filter words: Enter (or a comma) adds the typed text, × or Backspace removes a word.
@@ -97,7 +97,7 @@ export function KeywordResearchWorkspace() {
     save(moveTagged(lists, mustHave, exclude, tag, match));
     // The words that did the move are used up: clear them so the next filter starts empty.
     if (tag === "KEEP") setMustHave([]); else setExclude([]);
-    setNotice({ text: `Moved ${count.format(moved)} keywords to ${tag === "KEEP" ? "Keyword Bank" : "Removed Keywords"}.` });
+    setNotice({ text: `Moved ${count.format(moved)} keywords to ${tag === "KEEP" ? "Relevant Keywords" : "Removed Keywords"}.` });
   };
 
   const rows = tab === "pending"
@@ -135,7 +135,7 @@ export function KeywordResearchWorkspace() {
         <legend>Exclude (any of these)</legend>
         <WordField label="Exclude" kind="exclude" words={exclude} onChange={setExclude} placeholder="Type a word, press Enter" />
       </fieldset>
-      <button type="button" className={`${s.button} ${s.keep}`} disabled={!keepCount} onClick={() => move("KEEP")}>Keep {count.format(keepCount)} → Keyword Bank</button>
+      <button type="button" className={`${s.button} ${s.keep}`} disabled={!keepCount} onClick={() => move("KEEP")}>Keep {count.format(keepCount)} → Relevant Keywords</button>
       <button type="button" className={`${s.button} ${s.remove}`} disabled={!excludeCount} onClick={() => move("EXCLUDE")}>Remove {count.format(excludeCount)} → Removed Keywords</button>
       <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. Press Enter to add a word. The words clear themselves after Keep or Remove. Matching ignores capital letters and also matches inside longer words.</p>
     </aside>
@@ -150,7 +150,7 @@ export function KeywordResearchWorkspace() {
           <button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} title="Upload a Brand Analytics search query report (CSV)" onClick={() => fileInput.current?.click()}>SQP</button>
           <button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} title="Upload an Amazon Ads bulk file; its search term report is read" onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "STR"}</button>
           <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
-            if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
+            if (!window.confirm("Clear all three lists? Keyword Source, Relevant Keywords and Removed Keywords are deleted. This cannot be undone.")) return;
             save(EMPTY_KEYWORD_LISTS, []); setNotice({ text: "All lists cleared." });
           }}>Clear all</button>
         </div>
@@ -162,18 +162,18 @@ export function KeywordResearchWorkspace() {
         {tab === "pending"
           ? <button type="button" className={s.button} disabled={!lists.pending.length} onClick={() => {
               const cleared = lists.pending.length;
-              if (!window.confirm(`Clear ${count.format(cleared)} keywords from Keywords to sort? Keyword Bank and Removed Keywords are kept. This cannot be undone.`)) return;
+              if (!window.confirm(`Clear ${count.format(cleared)} keywords from Keyword Source? Relevant Keywords and Removed Keywords are kept. This cannot be undone.`)) return;
               save({ ...lists, pending: [] });
-              setNotice({ text: `Cleared ${count.format(cleared)} keywords from Keywords to sort.` });
+              setNotice({ text: `Cleared ${count.format(cleared)} keywords from Keyword Source.` });
             }}>Clear this list</button>
           : <button type="button" className={s.button} disabled={!lists[tab].length} onClick={() => {
               const moved = lists[tab].length;
               save(returnAll(lists, tab)); setTab("pending");
-              setNotice({ text: `Moved ${count.format(moved)} keywords from ${TAB_LABELS[tab]} back to Keywords to sort.` });
-            }}>Move all back to Keywords to sort</button>}
+              setNotice({ text: `Moved ${count.format(moved)} keywords from ${TAB_LABELS[tab]} back to Keyword Source.` });
+            }}>Move all back to Keyword Source</button>}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
@@ -184,7 +184,7 @@ export function KeywordResearchWorkspace() {
               </a>{row.phrase}</span></th>
             {showVolume ? <><td data-number>{row.volume == null ? "—" : count.format(row.volume)}</td><td data-number>{row.cpr == null ? "—" : count.format(row.cpr)}</td></> : null}
             {showAds ? row.ads ? <><td data-number>{count.format(row.ads.impressions)}</td><td data-number>{count.format(row.ads.clicks)}</td><td data-number>{money.format(row.ads.spend)}</td><td data-number>{money.format(row.ads.sales)}</td><td data-number>{count.format(row.ads.orders)}</td><td data-number>{keywordAcos(row.ads) == null ? "—" : `${keywordAcos(row.ads)!.toFixed(1)}%`}</td></> : <td colSpan={6} data-number>—</td> : null}
-            <td>{tab === "pending" ? row.tag ? <span className={s.tag} data-tag={row.tag}>{row.tag}</span> : null : <button type="button" className={s.link} aria-label={`Return ${row.phrase} to keywords to sort`} onClick={() => save(returnKeyword(lists, tab, row.phrase))}>Return</button>}</td>
+            <td>{tab === "pending" ? row.tag ? <span className={s.tag} data-tag={row.tag}>{row.tag}</span> : null : <button type="button" className={s.link} aria-label={`Return ${row.phrase} to Keyword Source`} onClick={() => save(returnKeyword(lists, tab, row.phrase))}>Return</button>}</td>
           </tr>)}</tbody>
         </table>
       </div>}

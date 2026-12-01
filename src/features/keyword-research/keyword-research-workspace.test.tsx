@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 it("uploads keywords, tags them from the filter words, moves them to the piles and undoes a move", async () => {
   render(<KeywordResearchWorkspace />);
-  await screen.findByText(/No keywords to sort/); // saved lists have loaded
+  await screen.findByText(/No keywords in Keyword Source/); // saved lists have loaded
   const text = "Keyword Phrase,Search Volume,CPR\nlead came,900,8\nlead came kit,50,2\nzinc came,120,3";
   const file = new File([text], "cerebro.csv", { type: "text/csv" });
   Object.defineProperty(file, "text", { value: async () => text });
@@ -19,7 +19,7 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(screen.getByRole("button", { name: "H10" })).toHaveAttribute("data-loaded");
   expect(screen.getByRole("button", { name: "SQP" })).not.toHaveAttribute("data-loaded");
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).sources).toEqual(["h10"]);
-  const phrases = () => within(screen.getByRole("table", { name: "Keywords to sort" })).getAllByRole("rowheader").map(cell => cell.textContent);
+  const phrases = () => within(screen.getByRole("table", { name: "Keyword Source" })).getAllByRole("rowheader").map(cell => cell.textContent);
   expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
   const amazon = screen.getByRole("link", { name: "Search Amazon for lead came kit" });
   expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=lead%20came%20kit");
@@ -57,27 +57,27 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(screen.getByRole("list", { name: "Exclude words" })).toBeVisible();
   fireEvent.click(remove());
   expect(screen.queryByRole("list", { name: "Exclude words" })).toBeNull();
-  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("1");
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("1");
   expect(screen.getByRole("tab", { name: /Removed Keywords/ })).toHaveTextContent("1");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("1");
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveTextContent("1");
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).bank[0].phrase).toBe("lead came");
 
   fireEvent.click(screen.getByRole("tab", { name: /Removed Keywords/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Return lead came kit to keywords to sort" }));
-  fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Return lead came to keywords to sort" }));
-  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
+  fireEvent.click(screen.getByRole("button", { name: "Return lead came kit to Keyword Source" }));
+  fireEvent.click(screen.getByRole("tab", { name: /Relevant Keywords/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Return lead came to Keyword Source" }));
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveTextContent("3");
 
   // A whole pile can go back for another round of sorting.
-  fireEvent.click(screen.getByRole("tab", { name: /Keywords to sort/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Keyword Source/ }));
   word("Must contain word", "lead");
   fireEvent.click(keep());
-  fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Move all back to Keywords to sort" }));
-  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
+  fireEvent.click(screen.getByRole("tab", { name: /Relevant Keywords/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Move all back to Keyword Source" }));
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveTextContent("3");
 
   // Leftovers can be cleared before a second round, without touching the bank.
   word("Must contain word", "lead");
@@ -85,8 +85,8 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Clear this list" }));
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Clear 1 keywords"));
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("0");
-  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("2");
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("2");
   confirm.mockRestore();
 });
 
@@ -94,7 +94,7 @@ it("keeps the lists and the highlighted upload button after a reload", async () 
   window.localStorage.setItem("glassco.keywordResearch.v1", JSON.stringify({ version: 1, sources: ["bulk"], pending: [{ phrase: "lead came", volume: null, cpr: null, ads: { impressions: 70, clicks: 7, spend: 0.2, sales: 20, orders: 1 } }], bank: [{ phrase: "zinc came", volume: 120, cpr: 3 }], removed: [] }));
   render(<KeywordResearchWorkspace />);
   expect(await screen.findByRole("rowheader", { name: /lead came/ })).toBeVisible();
-  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("1");
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("1");
   expect(screen.getByRole("button", { name: "STR" })).toHaveAttribute("data-loaded");
   expect(screen.getByRole("columnheader", { name: "ACOS" })).toBeVisible();
 });
