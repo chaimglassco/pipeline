@@ -1,16 +1,23 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { KeywordResearchWorkspace } from "./keyword-research-workspace";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
-it("pastes keywords, tags them from the filter words, moves them to the piles and undoes a move", () => {
+it("uploads keywords, tags them from the filter words, moves them to the piles and undoes a move", async () => {
   render(<KeywordResearchWorkspace />);
-  fireEvent.click(screen.getByRole("button", { name: "Paste keywords" }));
-  fireEvent.change(screen.getByLabelText("Pasted keywords"), { target: { value: "lead came\t900\t8\nlead came kit\t50\t2\nzinc came\t120\t3" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add pasted keywords" }));
-  expect(screen.getByRole("status")).toHaveTextContent("Added 3 keywords");
+  const text = "Keyword Phrase,Search Volume,CPR\nlead came,900,8\nlead came kit,50,2\nzinc came,120,3";
+  const file = new File([text], "cerebro.csv", { type: "text/csv" });
+  Object.defineProperty(file, "text", { value: async () => text });
+  expect(screen.queryByRole("button", { name: "Paste keywords" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Upload Helium 10 CSV" })).not.toHaveAttribute("data-loaded");
+  fireEvent.change(screen.getByLabelText("Helium 10 or search query report CSV file"), { target: { files: [file] } });
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added 3 keywords"));
+  // The button of the loaded file type is highlighted; the others are not.
+  expect(screen.getByRole("button", { name: "Upload Helium 10 CSV" })).toHaveAttribute("data-loaded");
+  expect(screen.getByRole("button", { name: "Upload search query report" })).not.toHaveAttribute("data-loaded");
+  expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).sources).toEqual(["h10"]);
   const phrases = () => within(screen.getByRole("table", { name: "Keywords to sort" })).getAllByRole("rowheader").map(cell => cell.textContent);
   expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
 

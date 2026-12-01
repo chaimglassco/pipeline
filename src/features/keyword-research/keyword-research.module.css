@@ -7,13 +7,12 @@
 .button { min-height: 34px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; padding: 0 12px; color: #09090b; font: inherit; font-weight: 600; cursor: pointer; }
 .button:hover:not(:disabled) { background: #f4f4f5; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
-.button:focus-visible, .field input:focus-visible, .paste:focus-visible, .tabs button:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }
+.button:focus-visible, .field input:focus-visible, .tabs button:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }
 .keep { border-color: #15803d; background: #16a34a; color: #fff; }
 .keep:hover:not(:disabled) { background: #15803d; }
 .remove { border-color: #b91c1c; background: #dc2626; color: #fff; }
 .remove:hover:not(:disabled) { background: #b91c1c; }
 .link { border: 0; background: none; padding: 0; color: #0759d4; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.paste { width: 100%; min-height: 120px; border: 1px solid #d4d4d8; border-radius: 6px; padding: 10px; font: 12px/1.5 Consolas, monospace; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .field { display: grid; gap: 4px; color: #52525b; font-size: 11px; font-weight: 600; }
 .field input { height: 36px; border: 1px solid #d4d4d8; border-radius: 6px; padding: 0 10px; color: #09090b; font-size: 13px; }
@@ -58,3 +57,6 @@
 .tabRow .actions { padding-bottom: 6px; }
 .chips[data-kind="keep"] li { background: #bbf7d0; color: #14532d; }
 .chips[data-kind="keep"] button:hover { background: #86efac; }
+/* Upload button of a file type that is loaded in the lists. */
+.button[data-loaded] { border-color: #0759d4; background: #0759d4; color: #fff; }
+.button[data-loaded]:hover:not(:disabled) { background: #0649ad; }

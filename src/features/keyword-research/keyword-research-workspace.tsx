@@ -10,6 +10,7 @@ const SHOWN = 500;
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 type Tab = "pending" | "bank" | "removed";
+type Source = "h10" | "sqp" | "bulk";
 const TAG_ORDER: Record<KeywordTag, number> = { KEEP: 0, EXCLUDE: 1, "": 2 };
 const TAB_LABELS: Record<Tab, string> = { pending: "Keywords to sort", bank: "Keyword Bank", removed: "Removed Keywords" };
 
@@ -41,8 +42,8 @@ export function KeywordResearchWorkspace() {
   const [exclude, setExclude] = useState<string[]>([]);
   const [match, setMatch] = useState<KeywordMatch>("all");
   const [tab, setTab] = useState<Tab>("pending");
-  const [pasting, setPasting] = useState(false);
-  const [pasted, setPasted] = useState("");
+  // Which kinds of file the current lists came from; their upload buttons are highlighted.
+  const [sources, setSources] = useState<Source[]>([]);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const bulkInput = useRef<HTMLInputElement>(null);
@@ -50,33 +51,35 @@ export function KeywordResearchWorkspace() {
 
   // Saved lists are read after mount so the server and first browser render match.
   useEffect(() => {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time load from browser storage
-    setLists(parseSavedKeywordLists(window.localStorage.getItem(STORAGE_KEY)));
+    setLists(parseSavedKeywordLists(raw));
+    try { const saved = JSON.parse(raw || "null")?.sources; if (Array.isArray(saved)) setSources(saved.filter((item): item is Source => ["h10", "sqp", "bulk"].includes(item))); } catch { /* no saved sources */ }
     setLoaded(true);
   }, []);
 
-  const save = (next: KeywordLists) => {
-    setLists(next);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, ...next })); } catch { setNotice({ text: "This browser could not save the lists. They will be lost when you close the page.", error: true }); }
+  const save = (next: KeywordLists, nextSources: Source[] = sources) => {
+    setLists(next); setSources(nextSources);
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, sources: nextSources, ...next })); } catch { setNotice({ text: "This browser could not save the lists. They will be lost when you close the page.", error: true }); }
   };
 
-  const addList = (incoming: Keyword[], source: string) => {
+  const addList = (incoming: Keyword[], source: string, kind: Source) => {
     if (!incoming.length) { setNotice({ text: `No keywords found in ${source}.`, error: true }); return false; }
     const next = addKeywords(lists, incoming);
     const added = next.pending.length - lists.pending.length;
-    save(next);
+    save(next, sources.includes(kind) ? sources : [...sources, kind]);
     setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list${incoming.some(keyword => keyword.ads) ? "; their ad results were updated" : " and were skipped"}.` : ""}` });
     setTab("pending");
     return true;
   };
   const failed = (cause: unknown, source: string) => { setNotice({ text: cause instanceof Error && cause.message ? cause.message : `Could not read ${source}.`, error: true }); return false; };
-  // Helium 10 exports, Brand Analytics search query reports and pasted rows are all read by column name.
-  const add = (text: string, source: string) => { try { return addList(parseKeywords(text), source); } catch (cause) { return failed(cause, source); } };
+  // Helium 10 exports and Brand Analytics search query reports are both read by column name; only the latter has a "Search Query" column.
+  const add = (text: string, source: string) => { try { return addList(parseKeywords(text), source, /(^|[\n,])"?Search Query"?,/i.test(text) ? "sqp" : "h10"); } catch (cause) { return failed(cause, source); } };
   const addBulk = async (file: File) => {
     setReading(true); setNotice({ text: `Reading ${file.name}…` });
     try {
       const imported = await importAuditReport({ kind: "ppc", file, today: new Date().toISOString().slice(0, 10) }, undefined, text => setNotice({ text }));
-      if (imported.kind === "ppc") addList(keywordsFromBulk(imported.ads), file.name);
+      if (imported.kind === "ppc") addList(keywordsFromBulk(imported.ads), file.name, "bulk");
     } catch (cause) { failed(cause, file.name); } finally { setReading(false); }
   };
 
@@ -143,22 +146,17 @@ export function KeywordResearchWorkspace() {
           {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.button} disabled={reading} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
-          <button type="button" className={s.button} disabled={reading} onClick={() => fileInput.current?.click()}>Upload search query report</button>
-          <button type="button" className={s.button} disabled={reading} onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "Upload bulk file"}</button>
-          <button type="button" className={s.button} aria-expanded={pasting} onClick={() => setPasting(open => !open)}>Paste keywords</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("h10") || undefined} disabled={reading} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} onClick={() => fileInput.current?.click()}>Upload search query report</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "Upload bulk file"}</button>
           <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
             if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
-            save(EMPTY_KEYWORD_LISTS); setNotice({ text: "All lists cleared." });
+            save(EMPTY_KEYWORD_LISTS, []); setNotice({ text: "All lists cleared." });
           }}>Clear all</button>
         </div>
         <input ref={fileInput} type="file" accept=".csv,text/csv" hidden aria-label="Helium 10 or search query report CSV file" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) add(await file.text(), file.name); }} />
         <input ref={bulkInput} type="file" accept=".xlsx,.csv" hidden aria-label="Amazon Ads bulk file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void addBulk(file); }} />
       </div>
-      {pasting ? <>
-        <textarea className={s.paste} aria-label="Pasted keywords" placeholder={"Paste rows copied from Excel: keyword phrase, search volume, CPR"} value={pasted} onChange={event => setPasted(event.target.value)} />
-        <div className={s.actions}><button type="button" className={s.button} disabled={!pasted.trim()} onClick={() => { if (add(pasted, "the pasted rows")) { setPasted(""); setPasting(false); } }}>Add pasted keywords</button></div>
-      </> : null}
       {notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? s.error : undefined}>{notice.text}</p> : null}
       <div className={s.toolbar}>
         {tab === "pending"
@@ -175,7 +173,7 @@ export function KeywordResearchWorkspace() {
             }}>Move all back to Keywords to sort</button>}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV, a Brand Analytics search query report or an Amazon Ads bulk file, or paste keywords. Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV, a Brand Analytics search query report or an Amazon Ads bulk file. Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
