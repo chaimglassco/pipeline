@@ -744,6 +744,14 @@ function isValidPpcDashboardRoute(route) {
   return Boolean(parsed && parsed.pathname === "/ppc/dashboard");
 }
 
+// Keyword Research is a single page, so it needs no remembered route.
+const KEYWORD_RESEARCH_ROUTE = "/ppc/keyword-research";
+
+function isValidKeywordResearchRoute(route) {
+  const parsed = parseSafeGlasscoRoute(route);
+  return Boolean(parsed && parsed.pathname === KEYWORD_RESEARCH_ROUTE);
+}
+
 function rememberGlasscoAppRoute(app, route) {
   const routes = getGlasscoAppRoutes();
   if (app === "pipeline" && isValidPipelineAppRoute(route)) routes.pipeline = route;
@@ -803,7 +811,7 @@ function consumeGlasscoAuthHandoff(targetApp) {
 function getSafeGlasscoReturnRoute() {
   if (typeof window === "undefined") return null;
   const route = new URLSearchParams(window.location.search).get("returnTo");
-  return isValidSopLibraryRoute(route) || isValidPpcDashboardRoute(route) ? route : null;
+  return isValidSopLibraryRoute(route) || isValidPpcDashboardRoute(route) || isValidKeywordResearchRoute(route) ? route : null;
 }
 
 function redirectToGlasscoReturnRoute() {
@@ -1503,6 +1511,13 @@ function renderGlasscoAppTabs() {
       rel: "noopener noreferrer",
       dataAction: "open-ppc-dashboard",
     }, "PPC Dashboard"),
+    createElement("a", {
+      className: "glassco-app-tabs__tab",
+      href: KEYWORD_RESEARCH_ROUTE,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      dataAction: "open-keyword-research",
+    }, "Keyword Research"),
   ]);
 }
 
@@ -9446,13 +9461,14 @@ function prepareGlasscoAppTab(target, action) {
   if (action === "open-pipeline-app") target.href = routes.pipeline;
   if (action === "open-sop-library") target.href = routes.ppc;
   if (action === "open-ppc-dashboard") target.href = routes.ppcDashboard;
+  if (action === "open-keyword-research") target.href = KEYWORD_RESEARCH_ROUTE;
 }
 
 function handleGlasscoAppTabPointerDown(event) {
   flushPendingInputEdits();
   const target = event.target instanceof Element ? event.target.closest("[data-action]") : null;
   const action = target?.dataset.action;
-  if (!["open-pipeline-app", "open-sop-library", "open-ppc-dashboard"].includes(action)) return;
+  if (!["open-pipeline-app", "open-sop-library", "open-ppc-dashboard", "open-keyword-research"].includes(action)) return;
   prepareGlasscoAppTab(target, action);
 }
 
@@ -9473,7 +9489,7 @@ function handleAppClick(event) {
     return;
   }
 
-  if (["open-pipeline-app", "open-sop-library", "open-ppc-dashboard"].includes(action)) {
+  if (["open-pipeline-app", "open-sop-library", "open-ppc-dashboard", "open-keyword-research"].includes(action)) {
     prepareGlasscoAppTab(target, action);
     return;
   }

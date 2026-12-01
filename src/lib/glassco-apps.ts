@@ -3,6 +3,8 @@ export type GlasscoAppId = "pipeline" | "ppc" | "ppcDashboard";
 export const PPC_BASE_PATH = "/ppc";
 export const PIPELINE_HOME = process.env.NEXT_PUBLIC_PIPELINE_ORIGIN?.replace(/\/$/, "") || "https://glasscopipeline.vercel.app";
 export const GLASSCO_APP_ROUTES_STORAGE_KEY = "glassco.appRoutes.v1";
+// Keyword Research is a single page, so it needs no remembered route.
+export const KEYWORD_RESEARCH_ROUTE = "/ppc/keyword-research";
 export const GLASSCO_DEFAULT_APP_ROUTES: Record<GlasscoAppId, string> = {
   pipeline: "/",
   ppc: "/ppc/library",
@@ -39,12 +41,21 @@ export function isValidPpcDashboardRoute(value: unknown): value is string {
   return Boolean(parsed && parsed.pathname === "/ppc/dashboard");
 }
 
+export function isValidKeywordResearchRoute(value: unknown): value is string {
+  const parsed = parseSameOriginRoute(value);
+  return Boolean(parsed && parsed.pathname === KEYWORD_RESEARCH_ROUTE);
+}
+
+export function isKeywordResearchPathname(pathname: string) {
+  return pathname === "/keyword-research" || pathname === KEYWORD_RESEARCH_ROUTE;
+}
+
 export function isPpcDashboardPathname(pathname: string) {
   return pathname === "/dashboard" || pathname === "/ppc/dashboard";
 }
 
 export function getSafeGlasscoReturnRoute(value: unknown): string | null {
-  return isValidSopLibraryRoute(value) || isValidPpcDashboardRoute(value) ? value : null;
+  return isValidSopLibraryRoute(value) || isValidPpcDashboardRoute(value) || isValidKeywordResearchRoute(value) ? value : null;
 }
 
 export function getPipelineLoginUrl(returnTo: unknown): string {

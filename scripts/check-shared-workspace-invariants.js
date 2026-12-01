@@ -218,6 +218,10 @@ const requiredAppSnippets = [
     snippet: 'href: routes.ppcDashboard,\n      target: "_blank",\n      rel: "noopener noreferrer",\n      dataAction: "open-ppc-dashboard",',
   },
   {
+    label: "Keyword Research tab is a fixed-route new-tab link",
+    snippet: 'href: KEYWORD_RESEARCH_ROUTE,\n      target: "_blank",\n      rel: "noopener noreferrer",\n      dataAction: "open-keyword-research",',
+  },
+  {
     label: "session-only authentication creates a versioned expiring handoff",
     snippet: 'JSON.stringify({ version: 1, targetApp, expiresAt, session: authSession })',
   },
@@ -226,8 +230,8 @@ const requiredAppSnippets = [
     snippet: 'setAuthSession({ email: payload.user.email, name: payload.user.name, role: payload.user.role, token: payload.token }, remember);\n    if (redirectToGlasscoReturnRoute()) return { handled: true };',
   },
   {
-    label: "login return accepts only Team SOP Library and PPC Dashboard routes",
-    snippet: "return isValidSopLibraryRoute(route) || isValidPpcDashboardRoute(route) ? route : null;",
+    label: "login return accepts only Team SOP Library, PPC Dashboard and Keyword Research routes",
+    snippet: "return isValidSopLibraryRoute(route) || isValidPpcDashboardRoute(route) || isValidKeywordResearchRoute(route) ? route : null;",
   },
   {
     label: "handoff is consumed into destination session storage",

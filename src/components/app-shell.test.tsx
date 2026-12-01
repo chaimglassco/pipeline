@@ -18,7 +18,7 @@ describe("Glassco application tabs", () => {
     window.history.replaceState({}, "", "/ppc/library/example?mode=read#topic");
   });
 
-  it("renders three real new-tab links, remembers destinations, and marks Team SOP Library current", () => {
+  it("renders four real new-tab links, remembers destinations, and marks Team SOP Library current", () => {
     window.localStorage.setItem(GLASSCO_APP_ROUTES_STORAGE_KEY, JSON.stringify({
       pipeline: "/products?stage=shipping#timeline",
       ppc: "/ppc/library/previous",
@@ -30,6 +30,7 @@ describe("Glassco application tabs", () => {
     const pipeline = tabs.getByRole("link", { name: "Product Pipeline" });
     const library = tabs.getByRole("link", { name: "Team SOP Library" });
     const dashboard = tabs.getByRole("link", { name: "PPC Weekly Goals" });
+    const keywords = tabs.getByRole("link", { name: "Keyword Research" });
 
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
     expect(screen.getByText("Test admin")).toBeVisible();
@@ -48,15 +49,31 @@ describe("Glassco application tabs", () => {
     expect(dashboard).toHaveAttribute("href", "/ppc/dashboard?range=30d");
     expect(JSON.parse(window.localStorage.getItem(GLASSCO_AUTH_HANDOFF_STORAGE_KEY) || "null").targetApp).toBe("ppc");
 
+    fireEvent.click(keywords);
+    expect(keywords).toHaveAttribute("href", "/ppc/keyword-research");
+    expect(keywords).not.toHaveAttribute("aria-current");
+
     const profile = screen.getByRole("link", { name: "Open profile" });
     fireEvent.click(profile);
     expect(profile).toHaveAttribute("href", "https://glasscopipeline.vercel.app/?open=profile");
     expect(JSON.parse(window.localStorage.getItem(GLASSCO_AUTH_HANDOFF_STORAGE_KEY) || "null").targetApp).toBe("pipeline");
 
-    for (const tab of [pipeline, library, dashboard]) {
+    for (const tab of [pipeline, library, dashboard, keywords]) {
       expect(tab).toHaveAttribute("target", "_blank");
       expect(tab).toHaveAttribute("rel", "noopener noreferrer");
     }
+  });
+
+  it("marks Keyword Research current on its page, with no Library sidebar", () => {
+    navigation.pathname = "/keyword-research";
+    window.history.replaceState({}, "", "/ppc/keyword-research");
+    render(<AppShell><div>Keyword content</div></AppShell>);
+
+    expect(screen.getByRole("link", { name: "Keyword Research" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "PPC Weekly Goals" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Team SOP Library" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(GLASSCO_APP_ROUTES_STORAGE_KEY) ?? "").not.toContain("keyword-research");
   });
 
   it("marks PPC Weekly Goals current without activating the Library navigation", () => {
