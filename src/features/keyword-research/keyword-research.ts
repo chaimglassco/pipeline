@@ -1,9 +1,8 @@
 import { parseAuditCsv, type AuditAd } from "@/features/dashboard/domain/ppc-audit";
 
-/** `via` is set on a moved keyword: the filter words that sent it to its pile, so removing a word can bring it back. */
 /** Ad results for a search term, from an Amazon Ads bulk file. */
 export type KeywordAds = { impressions: number; clicks: number; spend: number; sales: number; orders: number };
-export type Keyword = { phrase: string; volume: number | null; cpr: number | null; ads?: KeywordAds; via?: string[] };
+export type Keyword = { phrase: string; volume: number | null; cpr: number | null; ads?: KeywordAds };
 /** ACOS as a percentage, or null when there are no sales to divide by. */
 export const keywordAcos = (ads: KeywordAds) => ads.sales > 0 ? ads.spend / ads.sales * 100 : null;
 export type KeywordTag = "KEEP" | "EXCLUDE" | "";
@@ -90,30 +89,20 @@ export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLi
 /** Moves every pending keyword with this tag to its pile: KEEP to the bank, EXCLUDE to removed. */
 export function moveTagged(lists: KeywordLists, include: string[], exclude: string[], tag: "KEEP" | "EXCLUDE", match: KeywordMatch = "all"): KeywordLists {
   const tagged = (keyword: Keyword) => tagKeyword(keyword.phrase, include, exclude, match) === tag;
-  const filterWords = words(tag === "KEEP" ? include : exclude);
-  const moved = lists.pending.filter(tagged).map(keyword => ({ ...keyword, via: filterWords.filter(word => keyword.phrase.toLowerCase().includes(word)) }));
+  const moved = lists.pending.filter(tagged);
   const pending = lists.pending.filter(keyword => !tagged(keyword));
   return tag === "KEEP" ? { ...lists, pending, bank: [...lists.bank, ...moved] } : { ...lists, pending, removed: [...lists.removed, ...moved] };
 }
 
-const unmoved = (keyword: Keyword): Keyword => ({ phrase: keyword.phrase, volume: keyword.volume, cpr: keyword.cpr, ...(keyword.ads ? { ads: keyword.ads } : {}) });
-
 /** Undo for one keyword: puts it back at the top of the pending list. */
 export function returnKeyword(lists: KeywordLists, from: "bank" | "removed", phrase: string): KeywordLists {
   const found = lists[from].find(keyword => keyword.phrase === phrase);
-  return found ? { ...lists, [from]: lists[from].filter(keyword => keyword !== found), pending: [unmoved(found), ...lists.pending] } : lists;
+  return found ? { ...lists, [from]: lists[from].filter(keyword => keyword !== found), pending: [found, ...lists.pending] } : lists;
 }
 
 /** Sends a whole pile back to the top of the pending list, for another round of sorting. */
 export function returnAll(lists: KeywordLists, from: "bank" | "removed"): KeywordLists {
-  return lists[from].length ? { ...lists, [from]: [], pending: [...lists[from].map(unmoved), ...lists.pending] } : lists;
-}
-
-/** Undo for a filter word: every keyword that word sent to this pile goes back to the top of the pending list. */
-export function returnByWord(lists: KeywordLists, from: "bank" | "removed", word: string): KeywordLists {
-  const sent = (keyword: Keyword) => keyword.via?.includes(word.trim().toLowerCase()) ?? false;
-  const back = lists[from].filter(sent);
-  return back.length ? { ...lists, [from]: lists[from].filter(keyword => !sent(keyword)), pending: [...back.map(unmoved), ...lists.pending] } : lists;
+  return lists[from].length ? { ...lists, [from]: [], pending: [...lists[from], ...lists.pending] } : lists;
 }
 
 export function keywordsToCsv(keywords: Keyword[]) {
@@ -134,7 +123,7 @@ function savedAds(value: unknown): KeywordAds | null {
 export function parseSavedKeywordLists(raw: string | null): KeywordLists {
   try {
     const value = JSON.parse(raw || "null");
-    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}), ...(Array.isArray(item.via) ? { via: item.via.filter((word: unknown) => typeof word === "string") } : {}) }] : []) : [];
+    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}) }] : []) : [];
     return value?.version === 1 ? { pending: list(value.pending), bank: list(value.bank), removed: list(value.removed) } : EMPTY_KEYWORD_LISTS;
   } catch { return EMPTY_KEYWORD_LISTS; }
 }

@@ -50,19 +50,19 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(within(screen.getByRole("row", { name: /lead came kit/ })).getByText("EXCLUDE")).toBeVisible();
   expect(phrases()).toEqual(["lead came", "lead came kit", "zinc came"]); // matched keywords first: KEEP, EXCLUDE, then the rest
 
+  // Keep uses up the must-contain words; Remove uses up the exclude words.
   fireEvent.click(keep());
+  expect(screen.queryByRole("list", { name: "Must contain words" })).toBeNull();
+  expect(screen.getByRole("list", { name: "Exclude words" })).toBeVisible();
   fireEvent.click(remove());
+  expect(screen.queryByRole("list", { name: "Exclude words" })).toBeNull();
   expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("1");
   expect(screen.getByRole("tab", { name: /Removed Keywords/ })).toHaveTextContent("1");
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("1");
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).bank[0].phrase).toBe("lead came");
 
-  // Removing the exclude word brings back the keyword it removed.
-  fireEvent.click(screen.getByRole("button", { name: "Remove kit from exclude" }));
-  expect(screen.getByRole("tab", { name: /Removed Keywords/ })).toHaveTextContent("0");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("2");
-  expect(screen.getByRole("status")).toHaveTextContent("Returned 1 keywords from Removed Keywords");
-
+  fireEvent.click(screen.getByRole("tab", { name: /Removed Keywords/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Return lead came kit to keywords to sort" }));
   fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
   fireEvent.click(screen.getByRole("button", { name: "Return lead came to keywords to sort" }));
   expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
@@ -70,6 +70,7 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
 
   // A whole pile can go back for another round of sorting.
   fireEvent.click(screen.getByRole("tab", { name: /Keywords to sort/ }));
+  word("Must contain word", "lead");
   fireEvent.click(keep());
   fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
   fireEvent.click(screen.getByRole("button", { name: "Move all back to Keywords to sort" }));
@@ -78,6 +79,7 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
 
   // Leftovers can be cleared before a second round, without touching the bank.
+  word("Must contain word", "lead");
   fireEvent.click(keep());
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Clear this list" }));
