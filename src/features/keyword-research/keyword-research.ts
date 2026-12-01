@@ -1,0 +1,80 @@
+import { parseAuditCsv } from "@/features/dashboard/domain/ppc-audit";
+
+export type Keyword = { phrase: string; volume: number | null; cpr: number | null };
+export type KeywordTag = "KEEP" | "EXCLUDE" | "";
+/** `pending` is the pasted Helium 10 list still to sort; `bank` and `removed` are the two piles. */
+export type KeywordLists = { pending: Keyword[]; bank: Keyword[]; removed: Keyword[] };
+export const EMPTY_KEYWORD_LISTS: KeywordLists = { pending: [], bank: [], removed: [] };
+
+const words = (list: string[]) => list.map(word => word.trim().toLowerCase()).filter(Boolean);
+const key = (phrase: string) => phrase.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Tags a keyword the way the Excel template did: EXCLUDE when it contains any exclude word (this wins),
+ * KEEP when it contains every must-contain word, otherwise untagged. Matching is "contains", ignoring case.
+ */
+export function tagKeyword(phrase: string, include: string[], exclude: string[]): KeywordTag {
+  const text = phrase.toLowerCase();
+  if (words(exclude).some(word => text.includes(word))) return "EXCLUDE";
+  const required = words(include);
+  return required.length && required.every(word => text.includes(word)) ? "KEEP" : "";
+}
+
+function number(text: string | undefined) {
+  const cleaned = (text ?? "").replace(/[,\s]/g, "");
+  return /^\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : null; // Helium 10 writes "-" when it has no number
+}
+
+/**
+ * Reads keywords from a Helium 10 CSV export or from rows pasted out of Excel (tab-separated).
+ * With a header row, columns are found by name; without one they are read as phrase, search volume, CPR.
+ */
+export function parseKeywords(text: string): Keyword[] {
+  const rows = text.includes("\t") ? text.split(/\r?\n/).map(line => line.split("\t")) : parseAuditCsv(text);
+  const norm = (cell: string) => cell.replace(/^﻿/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const headerAt = rows.findIndex(row => row.some(cell => ["keywordphrase", "keyword", "phrase", "searchterm"].includes(norm(cell))));
+  const header = headerAt < 0 ? [] : rows[headerAt].map(norm);
+  const column = (names: string[], fallback: number) => headerAt < 0 ? fallback : header.findIndex(cell => names.includes(cell));
+  const phraseAt = column(["keywordphrase", "keyword", "phrase", "searchterm"], 0);
+  const volumeAt = column(["searchvolume", "volume"], 1);
+  const cprAt = column(["cpr", "cerebroproductrank", "cpr8daygiveaways"], 2);
+  const seen = new Set<string>();
+  return rows.slice(headerAt + 1).flatMap(row => {
+    const phrase = (row[phraseAt] ?? "").trim().replace(/\s+/g, " ");
+    if (!phrase || seen.has(key(phrase))) return [];
+    seen.add(key(phrase));
+    return [{ phrase, volume: number(row[volumeAt]), cpr: number(row[cprAt]) }];
+  });
+}
+
+/** Adds new keywords to the pending list, skipping any phrase already in one of the three lists. */
+export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLists {
+  const known = new Set([...lists.pending, ...lists.bank, ...lists.removed].map(keyword => key(keyword.phrase)));
+  return { ...lists, pending: [...lists.pending, ...incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase)))] };
+}
+
+/** Moves every pending keyword with this tag to its pile: KEEP to the bank, EXCLUDE to removed. */
+export function moveTagged(lists: KeywordLists, include: string[], exclude: string[], tag: "KEEP" | "EXCLUDE"): KeywordLists {
+  const moved = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude) === tag);
+  const pending = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude) !== tag);
+  return tag === "KEEP" ? { ...lists, pending, bank: [...lists.bank, ...moved] } : { ...lists, pending, removed: [...lists.removed, ...moved] };
+}
+
+/** Undo for one keyword: puts it back at the top of the pending list. */
+export function returnKeyword(lists: KeywordLists, from: "bank" | "removed", phrase: string): KeywordLists {
+  const found = lists[from].find(keyword => keyword.phrase === phrase);
+  return found ? { ...lists, [from]: lists[from].filter(keyword => keyword !== found), pending: [found, ...lists.pending] } : lists;
+}
+
+export function keywordsToCsv(keywords: Keyword[]) {
+  const cell = (value: string | number | null) => { const text = value == null ? "" : String(value); return /[",\r\n]/.test(text) || /^[=+\-@]/.test(text) ? `"${text.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"` : text; };
+  return ["Keyword Phrase,Search Volume,CPR", ...keywords.map(keyword => [keyword.phrase, keyword.volume, keyword.cpr].map(cell).join(","))].join("\r\n");
+}
+
+export function parseSavedKeywordLists(raw: string | null): KeywordLists {
+  try {
+    const value = JSON.parse(raw || "null");
+    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null }] : []) : [];
+    return value?.version === 1 ? { pending: list(value.pending), bank: list(value.bank), removed: list(value.removed) } : EMPTY_KEYWORD_LISTS;
+  } catch { return EMPTY_KEYWORD_LISTS; }
+}

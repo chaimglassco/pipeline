@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnKeyword, tagKeyword } from "./keyword-research";
+
+describe("keyword tagging", () => {
+  it("keeps keywords with every must-contain word and lets an exclude word win", () => {
+    expect(tagKeyword("Lead Came for stained glass", ["lead", "came"], [])).toBe("KEEP");
+    expect(tagKeyword("lead free solder", ["lead", "came"], [])).toBe("");
+    expect(tagKeyword("lead came kit", ["lead"], ["kit"])).toBe("EXCLUDE");
+    expect(tagKeyword("zinc came", [" ", ""], ["  "])).toBe(""); // blank boxes tag nothing
+  });
+});
+
+describe("reading keywords", () => {
+  it("reads a Helium 10 CSV by header name and skips repeated phrases", () => {
+    const csv = 'Keyword Phrase,Cerebro IQ Score,Search Volume,CPR\r\n"lead came, 3/16",12,"1,250",8\r\nzinc came,5,-,-\r\nZinc  Came,5,90,3\r\n';
+    expect(parseKeywords(csv)).toEqual([{ phrase: "lead came, 3/16", volume: 1250, cpr: 8 }, { phrase: "zinc came", volume: null, cpr: null }]);
+  });
+
+  it("reads rows pasted from Excel, with or without a header row", () => {
+    expect(parseKeywords("lead came\t900\t8\nzinc came\t120\t3")).toEqual([{ phrase: "lead came", volume: 900, cpr: 8 }, { phrase: "zinc came", volume: 120, cpr: 3 }]);
+    expect(parseKeywords("Keyword Phrase\tSearch Volume\tCPR\nlead came\t900\t8")).toEqual([{ phrase: "lead came", volume: 900, cpr: 8 }]);
+  });
+});
+
+describe("sorting keywords into piles", () => {
+  const lists = addKeywords(EMPTY_KEYWORD_LISTS, parseKeywords("lead came\t900\t8\nlead came kit\t50\t2\nzinc came\t120\t3"));
+
+  it("moves KEEP rows to the bank and EXCLUDE rows to removed, leaving the rest", () => {
+    const kept = moveTagged(lists, ["lead"], ["kit"], "KEEP");
+    expect(kept.bank.map(k => k.phrase)).toEqual(["lead came"]);
+    const removed = moveTagged(kept, ["lead"], ["kit"], "EXCLUDE");
+    expect(removed.removed.map(k => k.phrase)).toEqual(["lead came kit"]);
+    expect(removed.pending.map(k => k.phrase)).toEqual(["zinc came"]);
+  });
+
+  it("does not add a keyword that is already in any list", () => {
+    const kept = moveTagged(lists, ["zinc"], [], "KEEP");
+    expect(addKeywords(kept, parseKeywords("zinc came\t120\t3\nbrass came\t40\t1")).pending.map(k => k.phrase)).toEqual(["lead came", "lead came kit", "brass came"]);
+  });
+
+  it("returns a keyword to the pending list", () => {
+    const back = returnKeyword(moveTagged(lists, ["zinc"], [], "KEEP"), "bank", "zinc came");
+    expect(back.bank).toEqual([]);
+    expect(back.pending[0].phrase).toBe("zinc came");
+  });
+
+  it("exports safe CSV and restores saved lists", () => {
+    expect(keywordsToCsv([{ phrase: 'a, "b"', volume: 5, cpr: null }, { phrase: "=cmd", volume: null, cpr: 1 }])).toBe('Keyword Phrase,Search Volume,CPR\r\n"a, ""b""",5,\r\n"\'=cmd",,1');
+    expect(parseSavedKeywordLists(JSON.stringify({ version: 1, ...lists })).pending).toHaveLength(3);
+    expect(parseSavedKeywordLists("not json")).toEqual(EMPTY_KEYWORD_LISTS);
+  });
+});
