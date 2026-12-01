@@ -83,27 +83,7 @@ export function KeywordResearchWorkspace() {
   };
 
   return <div className={s.page}>
-    <section className={s.card} aria-labelledby="keyword-research-heading">
-      <div className={s.titleRow}>
-        <h1 id="keyword-research-heading">Keyword Research</h1>
-        <div className={s.actions}>
-          <button type="button" className={s.button} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
-          <button type="button" className={s.button} aria-expanded={pasting} onClick={() => setPasting(open => !open)}>Paste keywords</button>
-          <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
-            if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
-            save(EMPTY_KEYWORD_LISTS); setNotice({ text: "All lists cleared." });
-          }}>Clear all</button>
-        </div>
-        <input ref={fileInput} type="file" accept=".csv,text/csv" hidden aria-label="Helium 10 CSV file" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) add(await file.text(), file.name); }} />
-      </div>
-      <p>Add a Helium 10 keyword list (Keyword Phrase, Search Volume, CPR). Type words below to tag keywords, then move the tagged ones to the Keyword Bank or to Removed Keywords. Lists are saved in this browser.</p>
-      {pasting ? <>
-        <textarea className={s.paste} aria-label="Pasted keywords" placeholder={"Paste rows copied from Excel: keyword phrase, search volume, CPR"} value={pasted} onChange={event => setPasted(event.target.value)} />
-        <div className={s.actions}><button type="button" className={s.button} disabled={!pasted.trim()} onClick={() => { if (add(pasted, "the pasted rows")) { setPasted(""); setPasting(false); } }}>Add pasted keywords</button></div>
-      </> : null}
-      {notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? s.error : undefined}>{notice.text}</p> : null}
-    </section>
-
+    <h1 id="keyword-research-heading" className="sr-only">Keyword Research</h1>
     <div className={s.layout}>
     <aside className={`${s.card} ${s.filter}`} aria-labelledby="keyword-filter-heading">
       <div className={s.titleRow}>
@@ -133,16 +113,32 @@ export function KeywordResearchWorkspace() {
     </aside>
 
     <section className={s.card} aria-label="Keyword lists">
-      <div className={s.tabs} role="tablist" aria-label="Keyword lists">
-        {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
+      <div className={s.tabRow}>
+        <div className={s.tabs} role="tablist" aria-label="Keyword lists">
+          {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
+        </div>
+        <div className={s.actions}>
+          <button type="button" className={s.button} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
+          <button type="button" className={s.button} aria-expanded={pasting} onClick={() => setPasting(open => !open)}>Paste keywords</button>
+          <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
+            if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
+            save(EMPTY_KEYWORD_LISTS); setNotice({ text: "All lists cleared." });
+          }}>Clear all</button>
+        </div>
+        <input ref={fileInput} type="file" accept=".csv,text/csv" hidden aria-label="Helium 10 CSV file" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) add(await file.text(), file.name); }} />
       </div>
+      {pasting ? <>
+        <textarea className={s.paste} aria-label="Pasted keywords" placeholder={"Paste rows copied from Excel: keyword phrase, search volume, CPR"} value={pasted} onChange={event => setPasted(event.target.value)} />
+        <div className={s.actions}><button type="button" className={s.button} disabled={!pasted.trim()} onClick={() => { if (add(pasted, "the pasted rows")) { setPasted(""); setPasting(false); } }}>Add pasted keywords</button></div>
+      </> : null}
+      {notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? s.error : undefined}>{notice.text}</p> : null}
       <div className={s.toolbar}>
         {tab === "pending"
           ? <label className={s.field}>Show<select className={s.view} value={view} onChange={event => setView(event.target.value as typeof view)}><option value="all">All keywords</option><option value="KEEP">Tagged KEEP</option><option value="EXCLUDE">Tagged EXCLUDE</option><option value="">Not tagged</option></select></label>
           : <span />}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match this view." : "No keywords to sort. Upload a Helium 10 CSV or paste keywords." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match this view." : "No keywords to sort. Upload a Helium 10 CSV or paste keywords (Keyword Phrase, Search Volume, CPR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th><th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
