@@ -18,7 +18,8 @@ export function KeywordResearchWorkspace() {
   const [lists, setLists] = useState<KeywordLists>(EMPTY_KEYWORD_LISTS);
   const [loaded, setLoaded] = useState(false);
   const [mustHave, setMustHave] = useState(["", ""]);
-  const [exclude, setExclude] = useState(["", "", ""]);
+  const [exclude, setExclude] = useState<string[]>([]);
+  const [excludeDraft, setExcludeDraft] = useState("");
   const [match, setMatch] = useState<KeywordMatch>("all");
   const [tab, setTab] = useState<Tab>("pending");
   const [view, setView] = useState<"all" | KeywordTag>("all");
@@ -55,6 +56,12 @@ export function KeywordResearchWorkspace() {
     }
   };
 
+  // Enter (or a comma) turns the typed text into exclude words; words already listed are not added twice.
+  const addExclude = (text: string) => {
+    const typed = text.split(",").map(word => word.trim().toLowerCase()).filter(Boolean);
+    setExclude(current => [...current, ...typed.filter((word, index) => !current.includes(word) && typed.indexOf(word) === index)]);
+    setExcludeDraft("");
+  };
   const tags = lists.pending.map(keyword => tagKeyword(keyword.phrase, mustHave, exclude, match));
   const keepCount = tags.filter(tag => tag === "KEEP").length;
   const excludeCount = tags.filter(tag => tag === "EXCLUDE").length;
@@ -101,7 +108,7 @@ export function KeywordResearchWorkspace() {
     <aside className={`${s.card} ${s.filter}`} aria-labelledby="keyword-filter-heading">
       <div className={s.titleRow}>
         <h2 id="keyword-filter-heading">Search bar filter</h2>
-        {mustHave.some(Boolean) || exclude.some(Boolean) ? <button type="button" className={s.link} onClick={() => { setMustHave(["", ""]); setExclude(["", "", ""]); }}>Clear words</button> : null}
+        {mustHave.some(Boolean) || exclude.length || excludeDraft ? <button type="button" className={s.link} onClick={() => { setMustHave(["", ""]); setExclude([]); setExcludeDraft(""); }}>Clear words</button> : null}
       </div>
       <fieldset className={s.group}>
         <legend>Must contain</legend>
@@ -113,11 +120,16 @@ export function KeywordResearchWorkspace() {
       </fieldset>
       <fieldset className={s.group}>
         <legend>Exclude (any of these)</legend>
-        {exclude.map((word, index) => <input key={index} type="text" aria-label={`Exclude ${index + 1}`} value={word} placeholder={index ? "or this word" : "e.g. kit"} onChange={event => setExclude(current => withWord(current, index, event.target.value))} />)}
+        {/* The word list grows to a fixed height, then scrolls, so the Keep and Remove buttons stay in view. */}
+        {exclude.length ? <ul className={s.chips} aria-label="Exclude words">{exclude.map(word => <li key={word}>{word}<button type="button" aria-label={`Stop excluding ${word}`} onClick={() => setExclude(current => current.filter(item => item !== word))}>×</button></li>)}</ul> : null}
+        <input type="text" aria-label="Exclude word" value={excludeDraft} placeholder="Type a word, press Enter" onChange={event => event.target.value.includes(",") ? addExclude(event.target.value) : setExcludeDraft(event.target.value)} onKeyDown={event => {
+          if (event.key === "Enter") { event.preventDefault(); addExclude(excludeDraft); }
+          if (event.key === "Backspace" && !excludeDraft) setExclude(current => current.slice(0, -1));
+        }} />
       </fieldset>
       <button type="button" className={`${s.button} ${s.keep}`} disabled={!keepCount} onClick={() => move("KEEP")}>Keep {count.format(keepCount)} → Keyword Bank</button>
       <button type="button" className={`${s.button} ${s.remove}`} disabled={!excludeCount} onClick={() => move("EXCLUDE")}>Remove {count.format(excludeCount)} → Removed Keywords</button>
-      <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. A new box appears when you fill the last one. Matching ignores capital letters and also matches inside longer words.</p>
+      <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. Press Enter to add an exclude word. Matching ignores capital letters and also matches inside longer words.</p>
     </aside>
 
     <section className={s.card} aria-label="Keyword lists">

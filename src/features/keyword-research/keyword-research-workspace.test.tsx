@@ -16,7 +16,15 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   const remove = () => screen.getByRole("button", { name: /^Remove \d/ });
   expect(keep()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Must contain 1"), { target: { value: "LEAD" } });
-  fireEvent.change(screen.getByLabelText("Exclude 1"), { target: { value: "kit" } });
+  // An exclude word counts once Enter is pressed, and is listed with a remove button.
+  const excludeBox = screen.getByLabelText("Exclude word");
+  fireEvent.change(excludeBox, { target: { value: "Kit" } });
+  expect(screen.queryByRole("list", { name: "Exclude words" })).toBeNull();
+  fireEvent.keyDown(excludeBox, { key: "Enter" });
+  expect(excludeBox).toHaveValue("");
+  fireEvent.change(excludeBox, { target: { value: "brass, kit," } });
+  expect(within(screen.getByRole("list", { name: "Exclude words" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["kit×", "brass×"]);
+  fireEvent.click(screen.getByRole("button", { name: "Stop excluding brass" }));
   // Filling the last box adds another, so filters are not limited to a fixed number.
   expect(screen.queryByLabelText("Must contain 3")).toBeNull();
   fireEvent.change(screen.getByLabelText("Must contain 2"), { target: { value: "came" } });
