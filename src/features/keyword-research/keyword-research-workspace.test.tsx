@@ -20,6 +20,9 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).sources).toEqual(["h10"]);
   const phrases = () => within(screen.getByRole("table", { name: "Keywords to sort" })).getAllByRole("rowheader").map(cell => cell.textContent);
   expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
+  const amazon = screen.getByRole("link", { name: "Search Amazon for lead came kit" });
+  expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=lead%20came%20kit");
+  expect(amazon).toHaveAttribute("target", "_blank");
 
   const keep = () => screen.getByRole("button", { name: /^Keep/ });
   const remove = () => screen.getByRole("button", { name: /^Remove \d/ });

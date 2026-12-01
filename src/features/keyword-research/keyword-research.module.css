@@ -60,3 +60,8 @@
 /* Upload button of a file type that is loaded in the lists. */
 .button[data-loaded] { border-color: #0759d4; background: #0759d4; color: #fff; }
 .button[data-loaded]:hover:not(:disabled) { background: #0649ad; }
+.phrase { display: flex; align-items: center; gap: 8px; }
+.amazon { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid #e4e4e7; border-radius: 6px; background: #fff; text-decoration: none; }
+.amazon::before { content: "a"; color: #111; font: 700 14px/11px Arial, sans-serif; }
+.amazon:hover { border-color: #f90; background: #fff7e6; }
+.amazon:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }

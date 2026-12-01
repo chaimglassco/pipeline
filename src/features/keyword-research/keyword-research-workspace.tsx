@@ -177,7 +177,11 @@ export function KeywordResearchWorkspace() {
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
-            <th scope="row">{row.phrase}</th>
+            <th scope="row"><span className={s.phrase}>
+              <a className={s.amazon} href={`https://www.amazon.com/s?k=${encodeURIComponent(row.phrase)}`} target="_blank" rel="noopener noreferrer" aria-label={`Search Amazon for ${row.phrase}`} title="Search on Amazon">
+{/* The letter is drawn in CSS so it is not part of the keyword text when rows are copied. */}
+                <svg viewBox="3 14.5 19 6" width="16" height="5" aria-hidden="true"><path d="M4 17.5c5 3 11 3 16 0" fill="none" stroke="#f90" strokeWidth="2" strokeLinecap="round" /><path d="M17.5 15.6l2.9 1.6-1.4 2.8" fill="none" stroke="#f90" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </a>{row.phrase}</span></th>
             {showVolume ? <><td data-number>{row.volume == null ? "—" : count.format(row.volume)}</td><td data-number>{row.cpr == null ? "—" : count.format(row.cpr)}</td></> : null}
             {showAds ? row.ads ? <><td data-number>{count.format(row.ads.impressions)}</td><td data-number>{count.format(row.ads.clicks)}</td><td data-number>{money.format(row.ads.spend)}</td><td data-number>{money.format(row.ads.sales)}</td><td data-number>{count.format(row.ads.orders)}</td><td data-number>{keywordAcos(row.ads) == null ? "—" : `${keywordAcos(row.ads)!.toFixed(1)}%`}</td></> : <td colSpan={6} data-number>—</td> : null}
             <td>{tab === "pending" ? row.tag ? <span className={s.tag} data-tag={row.tag}>{row.tag}</span> : null : <button type="button" className={s.link} aria-label={`Return ${row.phrase} to keywords to sort`} onClick={() => save(returnKeyword(lists, tab, row.phrase))}>Return</button>}</td>
