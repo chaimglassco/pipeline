@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnKeyword, tagKeyword } from "./keyword-research";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword } from "./keyword-research";
 
 describe("keyword tagging", () => {
   it("keeps keywords with every must-contain word and lets an exclude word win", () => {
@@ -49,6 +49,24 @@ describe("sorting keywords into piles", () => {
     const back = returnKeyword(moveTagged(lists, ["zinc"], [], "KEEP"), "bank", "zinc came");
     expect(back.bank).toEqual([]);
     expect(back.pending[0].phrase).toBe("zinc came");
+  });
+
+  it("returns every keyword a filter word moved when that word is removed", () => {
+    const sorted = moveTagged(moveTagged(lists, ["lead"], ["kit", "zinc"], "EXCLUDE"), ["lead"], ["kit", "zinc"], "KEEP");
+    expect(sorted.removed.map(k => [k.phrase, k.via])).toEqual([["lead came kit", ["kit"]], ["zinc came", ["zinc"]]]);
+    const back = returnByWord(sorted, "removed", "Kit");
+    expect(back.removed.map(k => k.phrase)).toEqual(["zinc came"]);
+    expect(back.pending).toEqual([{ phrase: "lead came kit", volume: 50, cpr: 2 }]);
+    expect(returnByWord(sorted, "bank", "lead").bank).toEqual([]);
+    expect(returnByWord(sorted, "bank", "brass")).toBe(sorted);
+    expect(parseSavedKeywordLists(JSON.stringify({ version: 1, ...sorted })).removed[0].via).toEqual(["kit"]);
+  });
+
+  it("sends the whole bank back for another round", () => {
+    const again = returnAll(moveTagged(lists, ["lead"], [], "KEEP"), "bank");
+    expect(again.bank).toEqual([]);
+    expect(again.pending.map(k => k.phrase)).toEqual(["lead came", "lead came kit", "zinc came"]);
+    expect(again.pending[0]).not.toHaveProperty("via");
   });
 
   it("exports safe CSV and restores saved lists", () => {

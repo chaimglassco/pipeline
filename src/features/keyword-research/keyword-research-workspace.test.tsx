@@ -44,8 +44,23 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("1");
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).bank[0].phrase).toBe("lead came");
 
+  // Removing the exclude word brings back the keyword it removed.
+  fireEvent.click(screen.getByRole("button", { name: "Remove kit from exclude" }));
+  expect(screen.getByRole("tab", { name: /Removed Keywords/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("2");
+  expect(screen.getByRole("status")).toHaveTextContent("Returned 1 keywords from Removed Keywords");
+
   fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
   fireEvent.click(screen.getByRole("button", { name: "Return lead came to keywords to sort" }));
   expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
-  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("2");
+  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
+
+  // A whole pile can go back for another round of sorting.
+  fireEvent.click(screen.getByRole("tab", { name: /Keywords to sort/ }));
+  fireEvent.click(keep());
+  fireEvent.click(screen.getByRole("tab", { name: /Keyword Bank/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Move all back to Keywords to sort" }));
+  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
 });
