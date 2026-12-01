@@ -11,13 +11,16 @@ const key = (phrase: string) => phrase.trim().replace(/\s+/g, " ").toLowerCase()
 
 /**
  * Tags a keyword the way the Excel template did: EXCLUDE when it contains any exclude word (this wins),
- * KEEP when it contains every must-contain word, otherwise untagged. Matching is "contains", ignoring case.
+ * KEEP when it contains every must-contain word ("all", the default) or at least one of them ("any"),
+ * otherwise untagged. Matching is "contains", ignoring case.
  */
-export function tagKeyword(phrase: string, include: string[], exclude: string[]): KeywordTag {
+export type KeywordMatch = "all" | "any";
+export function tagKeyword(phrase: string, include: string[], exclude: string[], match: KeywordMatch = "all"): KeywordTag {
   const text = phrase.toLowerCase();
   if (words(exclude).some(word => text.includes(word))) return "EXCLUDE";
   const required = words(include);
-  return required.length && required.every(word => text.includes(word)) ? "KEEP" : "";
+  const has = (word: string) => text.includes(word);
+  return required.length && (match === "any" ? required.some(has) : required.every(has)) ? "KEEP" : "";
 }
 
 function number(text: string | undefined) {
@@ -54,9 +57,9 @@ export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLi
 }
 
 /** Moves every pending keyword with this tag to its pile: KEEP to the bank, EXCLUDE to removed. */
-export function moveTagged(lists: KeywordLists, include: string[], exclude: string[], tag: "KEEP" | "EXCLUDE"): KeywordLists {
-  const moved = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude) === tag);
-  const pending = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude) !== tag);
+export function moveTagged(lists: KeywordLists, include: string[], exclude: string[], tag: "KEEP" | "EXCLUDE", match: KeywordMatch = "all"): KeywordLists {
+  const moved = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude, match) === tag);
+  const pending = lists.pending.filter(keyword => tagKeyword(keyword.phrase, include, exclude, match) !== tag);
   return tag === "KEEP" ? { ...lists, pending, bank: [...lists.bank, ...moved] } : { ...lists, pending, removed: [...lists.removed, ...moved] };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnKeyword, tagKeyword, type KeywordLists, type KeywordTag } from "./keyword-research";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnKeyword, tagKeyword, type KeywordLists, type KeywordMatch, type KeywordTag } from "./keyword-research";
 import s from "./keyword-research.module.css";
 
 // shortcut: lists are kept per browser only; move to shared storage when the team needs one shared keyword bank.
@@ -19,6 +19,7 @@ export function KeywordResearchWorkspace() {
   const [loaded, setLoaded] = useState(false);
   const [mustHave, setMustHave] = useState(["", ""]);
   const [exclude, setExclude] = useState(["", "", ""]);
+  const [match, setMatch] = useState<KeywordMatch>("all");
   const [tab, setTab] = useState<Tab>("pending");
   const [view, setView] = useState<"all" | KeywordTag>("all");
   const [pasting, setPasting] = useState(false);
@@ -54,12 +55,12 @@ export function KeywordResearchWorkspace() {
     }
   };
 
-  const tags = lists.pending.map(keyword => tagKeyword(keyword.phrase, mustHave, exclude));
+  const tags = lists.pending.map(keyword => tagKeyword(keyword.phrase, mustHave, exclude, match));
   const keepCount = tags.filter(tag => tag === "KEEP").length;
   const excludeCount = tags.filter(tag => tag === "EXCLUDE").length;
   const move = (tag: "KEEP" | "EXCLUDE") => {
     const moved = tag === "KEEP" ? keepCount : excludeCount;
-    save(moveTagged(lists, mustHave, exclude, tag));
+    save(moveTagged(lists, mustHave, exclude, tag, match));
     setNotice({ text: `Moved ${count.format(moved)} keywords to ${tag === "KEEP" ? "Keyword Bank" : "Removed Keywords"}.` });
   };
 
@@ -103,8 +104,12 @@ export function KeywordResearchWorkspace() {
         {mustHave.some(Boolean) || exclude.some(Boolean) ? <button type="button" className={s.link} onClick={() => { setMustHave(["", ""]); setExclude(["", "", ""]); }}>Clear words</button> : null}
       </div>
       <fieldset className={s.group}>
-        <legend>Must contain (all of these)</legend>
-        {mustHave.map((word, index) => <input key={index} type="text" aria-label={`Must contain ${index + 1}`} value={word} placeholder={index ? "and also this word" : "e.g. lead came"} onChange={event => setMustHave(current => withWord(current, index, event.target.value))} />)}
+        <legend>Must contain</legend>
+        <div className={s.match} role="radiogroup" aria-label="Must contain matching">
+          <label><input type="radio" name="keyword-match" checked={match === "all"} onChange={() => setMatch("all")} />AND: all words</label>
+          <label><input type="radio" name="keyword-match" checked={match === "any"} onChange={() => setMatch("any")} />OR: any word</label>
+        </div>
+        {mustHave.map((word, index) => <input key={index} type="text" aria-label={`Must contain ${index + 1}`} value={word} placeholder={index ? match === "any" ? "or this word" : "and also this word" : "e.g. lead came"} onChange={event => setMustHave(current => withWord(current, index, event.target.value))} />)}
       </fieldset>
       <fieldset className={s.group}>
         <legend>Exclude (any of these)</legend>
@@ -112,7 +117,7 @@ export function KeywordResearchWorkspace() {
       </fieldset>
       <button type="button" className={`${s.button} ${s.keep}`} disabled={!keepCount} onClick={() => move("KEEP")}>Keep {count.format(keepCount)} → Keyword Bank</button>
       <button type="button" className={`${s.button} ${s.remove}`} disabled={!excludeCount} onClick={() => move("EXCLUDE")}>Remove {count.format(excludeCount)} → Removed Keywords</button>
-      <p>KEEP: contains every must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. A new box appears when you fill the last one. Matching ignores capital letters and also matches inside longer words.</p>
+      <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. A new box appears when you fill the last one. Matching ignores capital letters and also matches inside longer words.</p>
     </aside>
 
     <section className={s.card} aria-label="Keyword lists">

@@ -22,6 +22,11 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   fireEvent.change(screen.getByLabelText("Must contain 2"), { target: { value: "came" } });
   expect(screen.getByLabelText("Must contain 3")).toHaveValue("");
   expect(keep()).toHaveTextContent("Keep 1");
+  // OR keeps a keyword with any must-contain word: "zinc came" has "came".
+  fireEvent.click(screen.getByRole("radio", { name: "OR: any word" }));
+  expect(keep()).toHaveTextContent("Keep 2");
+  fireEvent.click(screen.getByRole("radio", { name: "AND: all words" }));
+  expect(keep()).toHaveTextContent("Keep 1");
   expect(remove()).toHaveTextContent("Remove 1");
   expect(within(screen.getByRole("row", { name: /lead came kit/ })).getByText("EXCLUDE")).toBeVisible();
 

@@ -8,6 +8,13 @@ describe("keyword tagging", () => {
     expect(tagKeyword("lead came kit", ["lead"], ["kit"])).toBe("EXCLUDE");
     expect(tagKeyword("zinc came", [" ", ""], ["  "])).toBe(""); // blank boxes tag nothing
   });
+
+  it("keeps keywords with any must-contain word when matching is OR", () => {
+    expect(tagKeyword("zinc came", ["lead", "zinc"], [])).toBe("");
+    expect(tagKeyword("zinc came", ["lead", "zinc"], [], "any")).toBe("KEEP");
+    expect(tagKeyword("brass rod", ["lead", "zinc"], [], "any")).toBe("");
+    expect(tagKeyword("zinc came kit", ["lead", "zinc"], ["kit"], "any")).toBe("EXCLUDE");
+  });
 });
 
 describe("reading keywords", () => {
