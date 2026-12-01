@@ -4,8 +4,9 @@ import { isCoveredByCatalog, type DiscoveryCatalogProduct } from "./product-disc
 export const IDEA_VERDICTS = ["Not sold", "Size or type we don't carry", "Check: we resell something close"] as const;
 export type IdeaVerdict = typeof IDEA_VERDICTS[number];
 /** `foundVia` lists the portfolios (or campaigns, when a row has no portfolio) whose ads showed for the search. */
-export type IdeaTerm = { term: string; clicks: number; impressions: number; spend: number; foundVia: string[] };
-export type ProductIdea = { name: string; verdict: IdeaVerdict; source: "rule" | "ai"; clicks: number; spend: number; terms: IdeaTerm[] };
+/** Search query reports also carry `volume` (searches), `marketPurchases` (all brands) and `price` (median purchase price); their clicks and impressions are our brand's. */
+export type IdeaTerm = { term: string; clicks: number; impressions: number; spend: number; foundVia: string[]; volume?: number; marketPurchases?: number; price?: number };
+export type ProductIdea = { name: string; verdict: IdeaVerdict; source: "rule" | "ai"; clicks: number; spend: number; volume?: number; terms: IdeaTerm[] };
 export type BulkDiscovery = { ideas: ProductIdea[]; unsorted: IdeaTerm[]; catalog: string[]; searchTerms: number };
 
 const NOT: IdeaVerdict = "Not sold", VARIANT: IdeaVerdict = "Size or type we don't carry", CHECK: IdeaVerdict = "Check: we resell something close";
@@ -46,12 +47,15 @@ export const IDEA_RULES: IdeaRule[] = [
 
 const cleanTerm = (term: string) => term.trim().replace(/\s+/g, " ").toLowerCase();
 const isAsinTarget = (term: string) => /^b0[a-z0-9]{8}$/.test(term) || /^asin=/.test(term);
-const byClicks = (a: { clicks: number; spend: number }, b: { clicks: number; spend: number }) => b.clicks - a.clicks || b.spend - a.spend;
+// Search volume ranks first when the report has it (search query reports); bulk files rank by clicks.
+type Ranked = { clicks: number; spend: number; volume?: number };
+export const byClicks = (a: Ranked, b: Ranked) => (b.volume ?? 0) - (a.volume ?? 0) || b.clicks - a.clicks || b.spend - a.spend;
 
 /** Builds an idea from its search terms: totals added up, most-clicked term first. */
 export function ideaFromTerms(name: string, verdict: IdeaVerdict, source: ProductIdea["source"], terms: IdeaTerm[]): ProductIdea {
   const sorted = [...terms].sort(byClicks);
-  return { name, verdict, source, terms: sorted, clicks: sorted.reduce((sum, term) => sum + term.clicks, 0), spend: sorted.reduce((sum, term) => sum + term.spend, 0) };
+  const volume = sorted.some(term => term.volume != null) ? { volume: sorted.reduce((sum, term) => sum + (term.volume ?? 0), 0) } : {};
+  return { name, verdict, source, terms: sorted, clicks: sorted.reduce((sum, term) => sum + term.clicks, 0), spend: sorted.reduce((sum, term) => sum + term.spend, 0), ...volume };
 }
 
 /**
@@ -72,19 +76,40 @@ export function discoverFromBulk(ads: AuditAd[], known: DiscoveryCatalogProduct[
     current.clicks += ad.clicks; current.impressions += ad.impressions; current.spend += ad.spend; current.orders += ad.orders;
     if (!current.foundVia.includes(via)) current.foundVia.push(via);
   }
-  const catalogProducts = [...catalog.map(name => ({ name })), ...known];
+  return { ...sortIntoIdeas([...merged.values()], [...catalog.map(name => ({ name })), ...known]), catalog, searchTerms: merged.size };
+}
+
+/** Drops searches we already sell (any order, or covered by the catalog) and groups the rest by the idea rules. */
+function sortIntoIdeas(terms: (IdeaTerm & { orders: number })[], catalogProducts: DiscoveryCatalogProduct[]) {
   const grouped = new Map<IdeaRule, IdeaTerm[]>();
   const unsorted: IdeaTerm[] = [];
-  for (const { orders, ...term } of merged.values()) {
+  for (const { orders, ...term } of terms) {
     if (orders > 0) continue;
     const rule = IDEA_RULES.find(candidate => candidate.match.test(term.term));
     if (rule) { if (!rule.except?.test(term.term)) grouped.set(rule, [...(grouped.get(rule) ?? []), term]); continue; }
     if (!isCoveredByCatalog(term.term, catalogProducts)) unsorted.push(term);
   }
-  return {
-    ideas: [...grouped].map(([rule, terms]) => ideaFromTerms(rule.name, rule.verdict, "rule", terms)).sort(byClicks),
-    unsorted: unsorted.sort(byClicks),
-    catalog,
-    searchTerms: merged.size,
-  };
+  return { ideas: [...grouped].map(([rule, found]) => ideaFromTerms(rule.name, rule.verdict, "rule", found)).sort(byClicks), unsorted: unsorted.sort(byClicks) };
+}
+
+/**
+ * Finds new-product ideas in a Brand Analytics "Search Query Performance" (Brand View) CSV: searches our brand
+ * showed up for but sold nothing on. The report lists no products, so what we sell is `known` only.
+ */
+export function discoverFromSearchQueries(rows: string[][], known: DiscoveryCatalogProduct[] = []): BulkDiscovery & { start: string; end: string } {
+  const norm = (text: string) => text.replace(/^\uFEFF/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const headerAt = rows.findIndex(row => ["searchquery", "purchasesbrandcount", "clicksbrandcount"].every(key => row.some(cell => norm(cell) === key)));
+  if (headerAt < 0) throw new Error("This is not a Search Query Performance report. In Brand Analytics, open Search Query Performance, choose Brand View and download the CSV.");
+  const columns = rows[headerAt].map(norm);
+  const number = (row: string[], column: string) => { const value = Number((row[columns.indexOf(column)] ?? "").replace(/[$,%\s]/g, "")); return Number.isFinite(value) && value > 0 ? value : 0; };
+  // The first line names the period, e.g. Select week=["Week 48 | 2026-11-22 - 2026-11-28 2026"].
+  const [, start = "", end = ""] = rows.slice(0, headerAt).flat().join(" ").match(/(\d{4}-\d{2}-\d{2}) - (\d{4}-\d{2}-\d{2})/) ?? [];
+  const merged = new Map<string, IdeaTerm & { orders: number }>();
+  for (const row of rows.slice(headerAt + 1)) {
+    const term = cleanTerm(row[columns.indexOf("searchquery")] ?? "");
+    if (!term || isAsinTarget(term) || merged.has(term)) continue;
+    merged.set(term, { term, clicks: number(row, "clicksbrandcount"), impressions: number(row, "impressionsbrandcount"), spend: 0, foundVia: [], orders: number(row, "purchasesbrandcount"), volume: number(row, "searchqueryvolume"), marketPurchases: number(row, "purchasestotalcount"), price: number(row, "purchasespricemedian") });
+  }
+  const catalog = [...new Set(known.flatMap(product => [product.tag ?? "", product.name]).filter(Boolean))];
+  return { ...sortIntoIdeas([...merged.values()], known), catalog, searchTerms: merged.size, start, end };
 }

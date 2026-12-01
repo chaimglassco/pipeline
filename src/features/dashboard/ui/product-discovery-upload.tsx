@@ -5,12 +5,14 @@ import { withPpcBasePath } from "@/lib/glassco-apps";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { importAuditReport } from "../data/audit-import-client";
 import type { DiscoveryCatalogProduct } from "../domain/product-discovery";
-import { discoverFromBulk, ideaFromTerms, IDEA_VERDICTS, type IdeaTerm, type IdeaVerdict, type ProductIdea } from "../domain/product-discovery-ideas";
+import { parseAuditCsv } from "../domain/ppc-audit";
+import { byClicks, discoverFromBulk, discoverFromSearchQueries, ideaFromTerms, IDEA_VERDICTS, type IdeaTerm, type IdeaVerdict, type ProductIdea } from "../domain/product-discovery-ideas";
 import styles from "./account-campaign-compare.module.css";
 import ws from "./ppc-performance-workspace.module.css";
 import w from "./weekly-import-dialog.module.css";
 
-type Result = { ranAt: string; fileName: string; start: string; end: string; searchTerms: number; ideas: ProductIdea[]; unsorted: IdeaTerm[]; catalog: string[] };
+/** `kind` is missing on results saved before search query reports existed; those are bulk files. */
+type Result = { kind?: "bulk" | "sqp"; ranAt: string; fileName: string; start: string; end: string; searchTerms: number; ideas: ProductIdea[]; unsorted: IdeaTerm[]; catalog: string[] };
 const STORAGE_KEY = "glassco.ppcBulkDiscovery.v2"; // v1 search terms had no "found via" portfolios
 const SHOWN = 1000;
 const AI_BATCH = 400; // matches the limit of /api/dashboard/product-discovery/ideas
@@ -33,6 +35,7 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   const [sort, setSort] = useState<"" | "clicks" | "spend" | "size">("");
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const queryInput = useRef<HTMLInputElement>(null);
 
   const keep = (next: Result) => {
     setResult(next);
@@ -57,6 +60,22 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
     } finally { setBusy(null); }
   };
 
+  const readQueryReport = async (file: File) => {
+    setError(null);
+    setBusy(`Reading ${file.name}…`); setPercent(30);
+    try {
+      const rows = parseAuditCsv(await file.text());
+      setBusy("Looking for product ideas…"); setPercent(80);
+      await new Promise(resolve => setTimeout(resolve, 0)); // lets the status paint before the comparison runs
+      const found = discoverFromSearchQueries(rows, known);
+      if (!found.searchTerms) throw new Error("This report has no search queries.");
+      setPercent(100);
+      keep({ kind: "sqp", ranAt: new Date().toISOString(), fileName: file.name, start: found.start, end: found.end, searchTerms: found.searchTerms, ideas: found.ideas, unsorted: found.unsorted, catalog: found.catalog });
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : "Could not read this report.");
+    } finally { setBusy(null); }
+  };
+
   const sortWithAi = async () => {
     if (!result) return;
     setError(null);
@@ -69,7 +88,7 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
       const byTerm = new Map(batch.map(term => [term.term, term]));
       const found = (data.ideas as { name: string; verdict: IdeaVerdict; terms: string[] }[]).map(idea => ideaFromTerms(idea.name, idea.verdict, "ai", idea.terms.flatMap(term => byTerm.get(term) ?? []))).filter(idea => idea.terms.length);
       // Searches the AI left out of every idea are ones we already sell or too vague, so the whole batch leaves the pile.
-      keep({ ...result, ideas: [...result.ideas, ...found].sort((a, b) => b.clicks - a.clicks || b.spend - a.spend), unsorted: result.unsorted.slice(AI_BATCH) });
+      keep({ ...result, ideas: [...result.ideas, ...found].sort(byClicks), unsorted: result.unsorted.slice(AI_BATCH) });
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : "AI sorting failed. Please retry.");
     } finally { setBusy(null); }
@@ -80,9 +99,12 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
   const ideaTerms = termRows.length - (result?.unsorted.length ?? 0);
   // One filter bar drives both tabs: verdict, text search, and sort ("size" is search-term count for ideas, impressions for searches).
   const needle = search.trim().toLowerCase();
-  const shown = <Row extends { verdict: string; clicks: number; spend: number }>(rows: Row[], text: (row: Row) => string, size: (row: Row) => number) => {
+  const sqp = result?.kind === "sqp";
+  const shown = <Row extends { verdict: string; clicks: number; spend: number; volume?: number }>(rows: Row[], text: (row: Row) => string, size: (row: Row) => number) => {
     const kept = rows.filter(row => (!verdict || (verdict === "none" ? !row.verdict : row.verdict === verdict)) && (!needle || text(row).toLowerCase().includes(needle)));
-    return sort ? [...kept].sort((a, b) => sort === "size" ? size(b) - size(a) : b[sort] - a[sort]) : kept;
+    // A search query report has no ad spend, so its second sort option is search volume.
+    const value = (row: Row) => sort === "size" ? size(row) : sort === "spend" ? sqp ? row.volume ?? 0 : row.spend : row.clicks;
+    return sort ? [...kept].sort((a, b) => value(b) - value(a)) : kept;
   };
   const shownIdeas = shown(result?.ideas ?? [], idea => `${idea.name} ${idea.terms.map(term => term.term).join(" ")}`, idea => idea.terms.length);
   const shownTerms = shown(termRows, row => `${row.term} ${row.idea} ${(row.foundVia ?? []).join(" ")}`, row => row.impressions);
@@ -95,18 +117,20 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
           setResult(null); setError(null);
           try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* nothing saved to remove */ }
         }}>Remove file</button> : null}
-        <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => input.current?.click()}>{result ? "Replace file" : "Upload bulk file"}</button>
+        <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => input.current?.click()}>Upload bulk file</button>
+        <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => queryInput.current?.click()}>Upload search query report</button>
       </div>
+      <input ref={queryInput} type="file" accept=".csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readQueryReport(file); }} />
       <input ref={input} type="file" accept=".xlsx,.csv" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readFile(file); }} />
     </div>
-    <p>Upload an Amazon Ads bulk file that includes search term data (30 to 60 days works best). Searches that got ad clicks but no order are grouped into product ideas we do not sell yet. What we sell is read from the Product Ad rows of the same file. The file is read in this browser and is not uploaded to the server.</p>
+    <p>Upload one report at a time; a new upload replaces the one shown. <strong>Bulk file:</strong> an Amazon Ads bulk file with search term data (30 to 60 days works best). Searches that got ad clicks but no order become product ideas. <strong>Search query report:</strong> Brand Analytics Search Query Performance, Brand View CSV. Searches our brand showed up for but sold nothing on become product ideas. Files are read in this browser and are not uploaded to the server.</p>
     {error ? <p role="alert" className={w.error}>{error}</p> : null}
     {busy ? <div className={w.progress}>
       <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className={w.track}><span style={{ width: `${percent}%` }} data-state="running" /></div>
       <small aria-live="polite">{percent}% · {busy}</small>
     </div> : null}
     {result ? <>
-      <p>{result.fileName}{result.start ? ` · ${result.start} – ${result.end}` : ""} · {count.format(result.searchTerms)} searches read · {count.format(result.catalog.length)} products we sell · {count.format(result.ideas.length)} ideas from {count.format(ideaTerms)} searches · read {new Date(result.ranAt).toLocaleString()}</p>
+      <p>{result.fileName}{result.start ? ` · ${result.start} – ${result.end}` : ""} · {count.format(result.searchTerms)} searches read · {sqp ? "Search query report" : `${count.format(result.catalog.length)} products we sell`} · {count.format(result.ideas.length)} ideas from {count.format(ideaTerms)} searches · read {new Date(result.ranAt).toLocaleString()}</p>
       <div className={ws.discoveryTabs} role="tablist" aria-label="Product Discovery views">
         <button type="button" role="tab" aria-selected={tab === "ideas"} onClick={() => setTab("ideas")}>Product ideas <span>{count.format(result.ideas.length)}</span></button>
         <button type="button" role="tab" aria-selected={tab === "terms"} onClick={() => setTab("terms")}>Search terms <span>{count.format(termRows.length)}</span></button>
@@ -114,17 +138,17 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
       <div className={ws.discoveryFilters}>
         <label>Verdict<select value={verdict} onChange={event => setVerdict(event.target.value)}><option value="">All verdicts</option>{IDEA_VERDICTS.map(option => <option key={option} value={option}>{option}</option>)}<option value="none">Not sorted yet</option></select></label>
         <label>Search<input type="search" value={search} placeholder="Idea or search term" onChange={event => setSearch(event.target.value)} /></label>
-        <label>Sort by<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="">Default order</option><option value="clicks">Most clicks</option><option value="spend">Most ad spend</option><option value="size">{tab === "ideas" ? "Most search terms" : "Most impressions"}</option></select></label>
+        <label>Sort by<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="">Default order</option><option value="clicks">Most clicks</option><option value="spend">{sqp ? "Most search volume" : "Most ad spend"}</option><option value="size">{tab === "ideas" ? "Most search terms" : "Most impressions"}</option></select></label>
         {verdict || search || sort ? <button type="button" className={ws.secondaryButton} onClick={() => { setVerdict(""); setSearch(""); setSort(""); }}>Clear</button> : null}
         <small role="status">Showing {count.format(tab === "ideas" ? shownIdeas.length : shownTerms.length)} of {count.format(tab === "ideas" ? result.ideas.length : termRows.length)}</small>
       </div>
       {tab === "ideas" ? !shownIdeas.length ? <p>{result.ideas.length ? "No product ideas match these filters." : "No product ideas were found in this file."}</p> : <div className={ws.discoveryTableWrap}>
         <table aria-label="Product ideas" className={ws.discoveryTable}>
-          <thead><tr><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Ad spend</th><th scope="col" data-number>Search terms</th><th scope="col">Top searches</th></tr></thead>
+          <thead><tr><th scope="col">Product idea</th><th scope="col">Verdict</th>{sqp ? <th scope="col" data-number>Search volume</th> : null}<th scope="col" data-number>{sqp ? "Brand clicks" : "Clicks"}</th>{sqp ? null : <th scope="col" data-number>Ad spend</th>}<th scope="col" data-number>Search terms</th><th scope="col">Top searches</th></tr></thead>
           <tbody>{shownIdeas.map(idea => <tr key={`${idea.source}:${idea.name}`}>
             <th scope="row">{idea.name}{idea.source === "ai" ? " (AI)" : ""}</th>
             <td><span className={ws.discoveryVerdict} data-verdict={idea.verdict === "Not sold" ? "new" : idea.verdict.startsWith("Check") ? "check" : "variant"}>{idea.verdict}</span></td>
-            <td data-number>{count.format(idea.clicks)}</td><td data-number>{money.format(idea.spend)}</td><td data-number>{count.format(idea.terms.length)}</td>
+            {sqp ? <td data-number>{count.format(idea.volume ?? 0)}</td> : null}<td data-number>{count.format(idea.clicks)}</td>{sqp ? null : <td data-number>{money.format(idea.spend)}</td>}<td data-number>{count.format(idea.terms.length)}</td>
             <td>{idea.terms.slice(0, 3).map(term => term.term).join(", ")}</td>
           </tr>)}</tbody>
         </table>
@@ -132,11 +156,11 @@ export function ProductDiscoveryUpload({ known }: { known: DiscoveryCatalogProdu
         {result.unsorted.length ? <p>{count.format(result.unsorted.length)} searches match no idea yet. <button type="button" className={ws.secondaryButton} disabled={!!busy} onClick={() => void sortWithAi()}>Sort the top {count.format(Math.min(AI_BATCH, result.unsorted.length))} with AI</button> This sends those search terms and our product names to the AI model.</p> : null}
         <div className={ws.discoveryTableWrap}>
           <table aria-label="Search terms" className={ws.discoveryTable}>
-            <thead><tr><th scope="col">Search term</th><th scope="col">Product idea</th><th scope="col">Verdict</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Impressions</th><th scope="col" data-number>Ad spend</th><th scope="col">Found via (portfolio)</th></tr></thead>
+            <thead><tr><th scope="col">Search term</th><th scope="col">Product idea</th><th scope="col">Verdict</th>{sqp ? <th scope="col" data-number>Search volume</th> : null}<th scope="col" data-number>{sqp ? "Brand clicks" : "Clicks"}</th><th scope="col" data-number>{sqp ? "Brand impressions" : "Impressions"}</th>{sqp ? <><th scope="col" data-number>Market purchases</th><th scope="col" data-number>Median price</th></> : <><th scope="col" data-number>Ad spend</th><th scope="col">Found via (portfolio)</th></>}</tr></thead>
             <tbody>{shownTerms.slice(0, SHOWN).map(row => <tr key={`${row.idea}:${row.term}`}>
               <th scope="row">{row.term}</th><td>{row.idea || "Not sorted yet"}</td><td>{row.verdict || "—"}</td>
-              <td data-number>{count.format(row.clicks)}</td><td data-number>{count.format(row.impressions)}</td><td data-number>{money.format(row.spend)}</td>
-              <td>{(row.foundVia ?? []).join("; ")}</td>
+              {sqp ? <td data-number>{count.format(row.volume ?? 0)}</td> : null}<td data-number>{count.format(row.clicks)}</td><td data-number>{count.format(row.impressions)}</td>
+              {sqp ? <><td data-number>{count.format(row.marketPurchases ?? 0)}</td><td data-number>{row.price ? money.format(row.price) : "—"}</td></> : <><td data-number>{money.format(row.spend)}</td><td>{(row.foundVia ?? []).join("; ")}</td></>}
             </tr>)}</tbody>
           </table>
         </div>

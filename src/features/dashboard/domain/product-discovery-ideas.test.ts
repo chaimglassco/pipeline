@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditAd } from "./ppc-audit";
-import { discoverFromBulk, ideaFromTerms } from "./product-discovery-ideas";
+import { discoverFromBulk, discoverFromSearchQueries, ideaFromTerms } from "./product-discovery-ideas";
 
 const ad = (values: Partial<AuditAd>): AuditAd => ({ entity: "searchterm", type: "Sponsored Products", campaign: "Campaign", campaignId: "1", adGroup: "", asin: "", sku: "", target: "", query: "", match: "", placement: "", strategy: "", state: "enabled", bid: 0, spend: 1, sales: 0, orders: 0, clicks: 1, impressions: 10, ...values });
 const productAd = (sku: string) => ad({ entity: "productad", sku, spend: 0, clicks: 0, impressions: 0 });
@@ -41,5 +41,32 @@ describe("product ideas from a bulk file", () => {
 
   it("adds up an idea's terms", () => {
     expect(ideaFromTerms("Idea", "Not sold", "ai", [{ term: "a", clicks: 1, impressions: 5, spend: 0.5, foundVia: [] }, { term: "b", clicks: 3, impressions: 9, spend: 1, foundVia: [] }])).toMatchObject({ clicks: 4, spend: 1.5, terms: [{ term: "b" }, { term: "a" }] });
+  });
+});
+
+describe("product ideas from a search query report", () => {
+  const rows = [
+    ['Brand=["Glassco"]', 'Reporting Range=["Weekly"]', 'Select week=["Week 48 | 2026-11-22 - 2026-11-28 2026"]'],
+    ["Search Query", "Search Query Volume", "Impressions: Brand Count", "Clicks: Brand Count", "Purchases: Total Count", "Purchases: Brand Count", "Purchases: Price (Median)"],
+    ["horseshoe nails", "436", "53", "0", "21", "0", "9.99"],
+    ["Glass Etching Cream", "1494", "147", "1", "151", "0", "19.99"],
+    ["whiting", "477", "300", "20", "35", "3", "12.99"],
+    ["lead came for stained glass", "900", "500", "30", "10", "0", ""],
+    ["hobbies", "21805", "217", "1", "85", "0", "9.99"],
+  ];
+  const found = discoverFromSearchQueries(rows, [{ name: "Round U - 3/16 - 2 Pack", tag: "Lead Came" }]);
+
+  it("reads the week and ranks ideas by search volume", () => {
+    expect(found).toMatchObject({ start: "2026-11-22", end: "2026-11-28", searchTerms: 5 });
+    expect(found.ideas.map(idea => [idea.name, idea.volume])).toEqual([["Glass etching", 1494], ["Horseshoe nails / layout pins", 436]]);
+    expect(found.ideas[0].terms[0]).toMatchObject({ term: "glass etching cream", clicks: 1, impressions: 147, marketPurchases: 151, price: 19.99, spend: 0 });
+  });
+
+  it("drops queries our brand sold on or the catalog covers, and leaves the rest unsorted", () => {
+    expect(found.unsorted.map(term => term.term)).toEqual(["hobbies"]);
+  });
+
+  it("rejects other CSVs", () => {
+    expect(() => discoverFromSearchQueries([["a", "b"], ["1", "2"]])).toThrow("not a Search Query Performance report");
   });
 });
