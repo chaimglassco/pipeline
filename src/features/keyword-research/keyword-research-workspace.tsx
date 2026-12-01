@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword, type KeywordLists, type KeywordMatch, type KeywordTag } from "./keyword-research";
+import { importAuditReport } from "@/features/dashboard/data/audit-import-client";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword, type Keyword, type KeywordLists, type KeywordMatch, type KeywordTag } from "./keyword-research";
 import s from "./keyword-research.module.css";
 
 // shortcut: lists are kept per browser only; move to shared storage when the team needs one shared keyword bank.
@@ -43,6 +44,8 @@ export function KeywordResearchWorkspace() {
   const [pasted, setPasted] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const bulkInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
 
   // Saved lists are read after mount so the server and first browser render match.
   useEffect(() => {
@@ -56,20 +59,24 @@ export function KeywordResearchWorkspace() {
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, ...next })); } catch { setNotice({ text: "This browser could not save the lists. They will be lost when you close the page.", error: true }); }
   };
 
-  const add = (text: string, source: string) => {
+  const addList = (incoming: Keyword[], source: string) => {
+    if (!incoming.length) { setNotice({ text: `No keywords found in ${source}.`, error: true }); return false; }
+    const next = addKeywords(lists, incoming);
+    const added = next.pending.length - lists.pending.length;
+    save(next);
+    setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list and were skipped.` : ""}` });
+    setTab("pending");
+    return true;
+  };
+  const failed = (cause: unknown, source: string) => { setNotice({ text: cause instanceof Error && cause.message ? cause.message : `Could not read ${source}.`, error: true }); return false; };
+  // Helium 10 exports, Brand Analytics search query reports and pasted rows are all read by column name.
+  const add = (text: string, source: string) => { try { return addList(parseKeywords(text), source); } catch (cause) { return failed(cause, source); } };
+  const addBulk = async (file: File) => {
+    setReading(true); setNotice({ text: `Reading ${file.name}…` });
     try {
-      const incoming = parseKeywords(text);
-      if (!incoming.length) { setNotice({ text: `No keywords found in ${source}.`, error: true }); return false; }
-      const next = addKeywords(lists, incoming);
-      const added = next.pending.length - lists.pending.length;
-      save(next);
-      setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list and were skipped.` : ""}` });
-      setTab("pending");
-      return true;
-    } catch (cause) {
-      setNotice({ text: cause instanceof Error && cause.message ? cause.message : `Could not read ${source}.`, error: true });
-      return false;
-    }
+      const imported = await importAuditReport({ kind: "ppc", file, today: new Date().toISOString().slice(0, 10) }, undefined, text => setNotice({ text }));
+      if (imported.kind === "ppc") addList(keywordsFromBulk(imported.ads), file.name);
+    } catch (cause) { failed(cause, file.name); } finally { setReading(false); }
   };
 
   // Removing a filter word also undoes its moves: keywords it sent to a pile come back to the sort list.
@@ -132,14 +139,17 @@ export function KeywordResearchWorkspace() {
           {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.button} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
+          <button type="button" className={s.button} disabled={reading} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
+          <button type="button" className={s.button} disabled={reading} onClick={() => fileInput.current?.click()}>Upload search query report</button>
+          <button type="button" className={s.button} disabled={reading} onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "Upload bulk file"}</button>
           <button type="button" className={s.button} aria-expanded={pasting} onClick={() => setPasting(open => !open)}>Paste keywords</button>
           <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
             if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
             save(EMPTY_KEYWORD_LISTS); setNotice({ text: "All lists cleared." });
           }}>Clear all</button>
         </div>
-        <input ref={fileInput} type="file" accept=".csv,text/csv" hidden aria-label="Helium 10 CSV file" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) add(await file.text(), file.name); }} />
+        <input ref={fileInput} type="file" accept=".csv,text/csv" hidden aria-label="Helium 10 or search query report CSV file" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) add(await file.text(), file.name); }} />
+        <input ref={bulkInput} type="file" accept=".xlsx,.csv" hidden aria-label="Amazon Ads bulk file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void addBulk(file); }} />
       </div>
       {pasting ? <>
         <textarea className={s.paste} aria-label="Pasted keywords" placeholder={"Paste rows copied from Excel: keyword phrase, search volume, CPR"} value={pasted} onChange={event => setPasted(event.target.value)} />
@@ -161,7 +171,7 @@ export function KeywordResearchWorkspace() {
             }}>Move all back to Keywords to sort</button>}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV or paste keywords (Keyword Phrase, Search Volume, CPR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV, a Brand Analytics search query report or an Amazon Ads bulk file, or paste keywords. Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th><th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>

@@ -1,4 +1,4 @@
-import { parseAuditCsv } from "@/features/dashboard/domain/ppc-audit";
+import { parseAuditCsv, type AuditAd } from "@/features/dashboard/domain/ppc-audit";
 
 /** `via` is set on a moved keyword: the filter words that sent it to its pile, so removing a word can bring it back. */
 export type Keyword = { phrase: string; volume: number | null; cpr: number | null; via?: string[] };
@@ -30,17 +30,19 @@ function number(text: string | undefined) {
 }
 
 /**
- * Reads keywords from a Helium 10 CSV export or from rows pasted out of Excel (tab-separated).
+ * Reads keywords from a Helium 10 CSV export, a Brand Analytics Search Query Performance CSV (search query and
+ * its search volume), or rows pasted out of Excel (tab-separated).
  * With a header row, columns are found by name; without one they are read as phrase, search volume, CPR.
  */
 export function parseKeywords(text: string): Keyword[] {
   const rows = text.includes("\t") ? text.split(/\r?\n/).map(line => line.split("\t")) : parseAuditCsv(text);
   const norm = (cell: string) => cell.replace(/^﻿/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const headerAt = rows.findIndex(row => row.some(cell => ["keywordphrase", "keyword", "phrase", "searchterm"].includes(norm(cell))));
+  const PHRASE_COLUMNS = ["keywordphrase", "keyword", "phrase", "searchterm", "searchquery"];
+  const headerAt = rows.findIndex(row => row.some(cell => PHRASE_COLUMNS.includes(norm(cell))));
   const header = headerAt < 0 ? [] : rows[headerAt].map(norm);
   const column = (names: string[], fallback: number) => headerAt < 0 ? fallback : header.findIndex(cell => names.includes(cell));
-  const phraseAt = column(["keywordphrase", "keyword", "phrase", "searchterm"], 0);
-  const volumeAt = column(["searchvolume", "volume"], 1);
+  const phraseAt = column(PHRASE_COLUMNS, 0);
+  const volumeAt = column(["searchvolume", "volume", "searchqueryvolume"], 1);
   const cprAt = column(["cpr", "cerebroproductrank", "cpr8daygiveaways"], 2);
   const seen = new Set<string>();
   return rows.slice(headerAt + 1).flatMap(row => {
@@ -49,6 +51,21 @@ export function parseKeywords(text: string): Keyword[] {
     seen.add(key(phrase));
     return [{ phrase, volume: number(row[volumeAt]), cpr: number(row[cprAt]) }];
   });
+}
+
+/**
+ * Keywords from an Amazon Ads bulk file: the shopper searches in its search term sheets, most-clicked first.
+ * The bulk file has no search volume or CPR, so those stay empty.
+ */
+export function keywordsFromBulk(ads: AuditAd[]): Keyword[] {
+  const clicks = new Map<string, number>();
+  for (const ad of ads) {
+    const phrase = key(ad.query);
+    // Placement rows repeat a search term's totals; ASIN rows are product targets, not searches.
+    if (!phrase || ad.placement || /^b0[a-z0-9]{8}$/.test(phrase) || /^asin=/.test(phrase)) continue;
+    clicks.set(phrase, (clicks.get(phrase) ?? 0) + ad.clicks);
+  }
+  return [...clicks].sort((a, b) => b[1] - a[1]).map(([phrase]) => ({ phrase, volume: null, cpr: null }));
 }
 
 /** Adds new keywords to the pending list, skipping any phrase already in one of the three lists. */

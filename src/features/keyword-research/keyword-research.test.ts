@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword } from "./keyword-research";
+import type { AuditAd } from "@/features/dashboard/domain/ppc-audit";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword } from "./keyword-research";
 
 describe("keyword tagging", () => {
   it("keeps keywords with every must-contain word and lets an exclude word win", () => {
@@ -21,6 +22,17 @@ describe("reading keywords", () => {
   it("reads a Helium 10 CSV by header name and skips repeated phrases", () => {
     const csv = 'Keyword Phrase,Cerebro IQ Score,Search Volume,CPR\r\n"lead came, 3/16",12,"1,250",8\r\nzinc came,5,-,-\r\nZinc  Came,5,90,3\r\n';
     expect(parseKeywords(csv)).toEqual([{ phrase: "lead came, 3/16", volume: 1250, cpr: 8 }, { phrase: "zinc came", volume: null, cpr: null }]);
+  });
+
+  it("reads a Brand Analytics search query report, skipping its first info line", () => {
+    const csv = 'Brand=["Glassco"],Reporting Range=["Weekly"],Select week=["Week 48 | 2026-11-22 - 2026-11-28 2026"]\r\n"Search Query","Search Query Score","Search Query Volume","Impressions: Total Count"\r\n"glass cutter","2","8178","900"\r\n"horseshoe nails","9","436","53"\r\n';
+    expect(parseKeywords(csv)).toEqual([{ phrase: "glass cutter", volume: 8178, cpr: null }, { phrase: "horseshoe nails", volume: 436, cpr: null }]);
+  });
+
+  it("reads shopper searches from a bulk file, most-clicked first", () => {
+    const ad = (query: string, clicks: number, placement = "") => ({ query, clicks, placement }) as AuditAd;
+    expect(keywordsFromBulk([ad("zinc came", 2), ad("Lead  Came", 3), ad("lead came", 4), ad("lead came", 9, "Top of search"), ad("b0dysbw3x5", 50), ad("", 5)]))
+      .toEqual([{ phrase: "lead came", volume: null, cpr: null }, { phrase: "zinc came", volume: null, cpr: null }]);
   });
 
   it("reads rows pasted from Excel, with or without a header row", () => {
