@@ -434,3 +434,8 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 .discoveryFilters label { display: grid; gap: 3px; color: #52525b; font-size: 11px; font-weight: 600; }
 .discoveryFilters select, .discoveryFilters input { height: 34px; min-width: 190px; border: 1px solid var(--border, #e4e4e7); border-radius: 6px; background: white; padding: 0 10px; color: #09090b; font-size: 13px; }
 .discoveryFilters small { margin-left: auto; color: #52525b; font-size: 12px; }
+/* Budget history opens as a floating panel under its label, so the header's image and links do not move or get covered. */
+.budgetStripHistory { position: relative; }
+.budgetHistoryPop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: max-content; max-width: min(460px, 90vw); border: 1px solid var(--border); border-radius: 8px; background: white; padding: 4px 12px 10px; box-shadow: 0 10px 28px rgba(24, 24, 27, .16); }
+.budgetHistoryPop table { margin-top: 4px; }
+.budgetHistoryPop th, .budgetHistoryPop td { white-space: nowrap; }
