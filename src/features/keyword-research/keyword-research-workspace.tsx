@@ -148,7 +148,12 @@ export function KeywordResearchWorkspace() {
       {notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? s.error : undefined}>{notice.text}</p> : null}
       <div className={s.toolbar}>
         {tab === "pending"
-          ? <span />
+          ? <button type="button" className={s.button} disabled={!lists.pending.length} onClick={() => {
+              const cleared = lists.pending.length;
+              if (!window.confirm(`Clear ${count.format(cleared)} keywords from Keywords to sort? Keyword Bank and Removed Keywords are kept. This cannot be undone.`)) return;
+              save({ ...lists, pending: [] });
+              setNotice({ text: `Cleared ${count.format(cleared)} keywords from Keywords to sort.` });
+            }}>Clear this list</button>
           : <button type="button" className={s.button} disabled={!lists[tab].length} onClick={() => {
               const moved = lists[tab].length;
               save(returnAll(lists, tab)); setTab("pending");

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { KeywordResearchWorkspace } from "./keyword-research-workspace";
 
 beforeEach(() => window.localStorage.clear());
@@ -66,4 +66,13 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("0");
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("3");
+
+  // Leftovers can be cleared before a second round, without touching the bank.
+  fireEvent.click(keep());
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Clear this list" }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Clear 1 keywords"));
+  expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("2");
+  confirm.mockRestore();
 });
