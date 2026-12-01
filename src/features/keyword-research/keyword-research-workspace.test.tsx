@@ -11,6 +11,8 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   fireEvent.change(screen.getByLabelText("Pasted keywords"), { target: { value: "lead came\t900\t8\nlead came kit\t50\t2\nzinc came\t120\t3" } });
   fireEvent.click(screen.getByRole("button", { name: "Add pasted keywords" }));
   expect(screen.getByRole("status")).toHaveTextContent("Added 3 keywords");
+  const phrases = () => within(screen.getByRole("table", { name: "Keywords to sort" })).getAllByRole("rowheader").map(cell => cell.textContent);
+  expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
 
   const keep = () => screen.getByRole("button", { name: /^Keep/ });
   const remove = () => screen.getByRole("button", { name: /^Remove \d/ });
@@ -36,6 +38,7 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   expect(keep()).toHaveTextContent("Keep 1");
   expect(remove()).toHaveTextContent("Remove 1");
   expect(within(screen.getByRole("row", { name: /lead came kit/ })).getByText("EXCLUDE")).toBeVisible();
+  expect(phrases()).toEqual(["lead came", "lead came kit", "zinc came"]); // matched keywords first: KEEP, EXCLUDE, then the rest
 
   fireEvent.click(keep());
   fireEvent.click(remove());

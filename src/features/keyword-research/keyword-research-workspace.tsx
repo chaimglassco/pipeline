@@ -8,6 +8,7 @@ const STORAGE_KEY = "glassco.keywordResearch.v1";
 const SHOWN = 500;
 const count = new Intl.NumberFormat("en-US");
 type Tab = "pending" | "bank" | "removed";
+const TAG_ORDER: Record<KeywordTag, number> = { KEEP: 0, EXCLUDE: 1, "": 2 };
 const TAB_LABELS: Record<Tab, string> = { pending: "Keywords to sort", bank: "Keyword Bank", removed: "Removed Keywords" };
 
 /**
@@ -38,7 +39,6 @@ export function KeywordResearchWorkspace() {
   const [exclude, setExclude] = useState<string[]>([]);
   const [match, setMatch] = useState<KeywordMatch>("all");
   const [tab, setTab] = useState<Tab>("pending");
-  const [view, setView] = useState<"all" | KeywordTag>("all");
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -90,7 +90,8 @@ export function KeywordResearchWorkspace() {
   };
 
   const rows = tab === "pending"
-    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => view === "all" || row.tag === view)
+    // Keywords the filter words match come first (KEEP, then EXCLUDE), each group by search volume, highest first.
+    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1))
     : lists[tab].map(keyword => ({ ...keyword, tag: "" as KeywordTag }));
 
   const download = () => {
@@ -147,7 +148,7 @@ export function KeywordResearchWorkspace() {
       {notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? s.error : undefined}>{notice.text}</p> : null}
       <div className={s.toolbar}>
         {tab === "pending"
-          ? <label className={s.field}>Show<select className={s.view} value={view} onChange={event => setView(event.target.value as typeof view)}><option value="all">All keywords</option><option value="KEEP">Tagged KEEP</option><option value="EXCLUDE">Tagged EXCLUDE</option><option value="">Not tagged</option></select></label>
+          ? <span />
           : <button type="button" className={s.button} disabled={!lists[tab].length} onClick={() => {
               const moved = lists[tab].length;
               save(returnAll(lists, tab)); setTab("pending");
@@ -155,7 +156,7 @@ export function KeywordResearchWorkspace() {
             }}>Move all back to Keywords to sort</button>}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match this view." : "No keywords to sort. Upload a Helium 10 CSV or paste keywords (Keyword Phrase, Search Volume, CPR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV or paste keywords (Keyword Phrase, Search Volume, CPR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th><th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>

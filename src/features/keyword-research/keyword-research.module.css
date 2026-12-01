@@ -7,7 +7,7 @@
 .button { min-height: 34px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; padding: 0 12px; color: #09090b; font: inherit; font-weight: 600; cursor: pointer; }
 .button:hover:not(:disabled) { background: #f4f4f5; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
-.button:focus-visible, .field input:focus-visible, .paste:focus-visible, .view:focus-visible, .tabs button:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }
+.button:focus-visible, .field input:focus-visible, .paste:focus-visible, .tabs button:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }
 .keep { border-color: #15803d; background: #16a34a; color: #fff; }
 .keep:hover:not(:disabled) { background: #15803d; }
 .remove { border-color: #b91c1c; background: #dc2626; color: #fff; }
@@ -24,7 +24,6 @@
 .tabs button[aria-selected="true"] { border-bottom-color: #09090b; color: #09090b; }
 .tabs button span { border-radius: 99px; background: #f4f4f5; padding: 1px 7px; font-size: 11px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.view { height: 34px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; }
 .tableWrap { max-height: 65vh; overflow: auto; border: 1px solid #e4e4e7; border-radius: 6px; }
 .table { width: 100%; min-width: 560px; border-collapse: collapse; }
 .table th, .table td { border-bottom: 1px solid #edf0f4; padding: 7px 12px; text-align: left; font-weight: 400; }
