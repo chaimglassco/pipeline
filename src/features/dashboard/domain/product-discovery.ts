@@ -3,9 +3,16 @@ export type DiscoveryCandidate = DiscoveryTermRow & { foundVia: string[] };
 
 const STOP_WORDS = new Set(["and", "for", "the", "with", "pack", "pcs", "set", "inch", "inches"]);
 
+// Product Discovery compares thousands of searches against the same product names, so each text is split once.
+const tokenCache = new Map<string, string[]>();
 function tokens(text: string) {
-  return text.toLowerCase().split(/[^a-z0-9/.]+/).map(token => token.replace(/^[./]+|[./]+$/g, "").replace(/(?<=[a-z]{3})s$/, ""))
-    .filter(token => token.length > 1 && !STOP_WORDS.has(token));
+  let cached = tokenCache.get(text);
+  if (!cached) {
+    cached = text.toLowerCase().split(/[^a-z0-9/.]+/).map(token => token.replace(/^[./]+|[./]+$/g, "").replace(/(?<=[a-z]{3})s$/, ""))
+      .filter(token => token.length > 1 && !STOP_WORDS.has(token));
+    tokenCache.set(text, cached);
+  }
+  return cached;
 }
 
 export type DiscoveryCatalogProduct = { name: string; sku?: string; tag?: string };

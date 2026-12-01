@@ -4,6 +4,7 @@ import { useState } from "react";
 import { withPpcBasePath } from "@/lib/glassco-apps";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { discoverProductTerms, type DiscoveryCandidate, type DiscoveryTermRow } from "../domain/product-discovery";
+import { ProductDiscoveryUpload } from "./product-discovery-upload";
 import styles from "./account-campaign-compare.module.css";
 import ws from "./ppc-performance-workspace.module.css";
 
@@ -50,6 +51,7 @@ export function ProductDiscovery({ products, tags }: { products: { name: string;
   };
 
   return <main className={styles.compareWorkspace} aria-labelledby="product-discovery-heading">
+    <ProductDiscoveryUpload />
     <section className={`${styles.compareCard} ${ws.card}`}>
       <div className={ws.cardTitle}>
         <h3 id="product-discovery-heading"><Search aria-hidden="true" />Product Discovery</h3>
