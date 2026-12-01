@@ -26622,3 +26622,14 @@ body:has(.cogs-calculator-modal) {
     grid-template-columns: 1fr;
   }
 }
+
+/* Product metric tiles keep a readable width and wrap to a new row instead of shrinking until labels overlap. */
+.workspace-product-card__metrics {
+  grid-template-columns: repeat(auto-fit, minmax(6.75rem, 1fr));
+}
+
+.workspace-product-card__metric span {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
