@@ -7,6 +7,7 @@ afterEach(cleanup);
 
 it("uploads keywords, tags them from the filter words, moves them to the piles and undoes a move", async () => {
   render(<KeywordResearchWorkspace />);
+  await screen.findByText(/No keywords to sort/); // saved lists have loaded
   const text = "Keyword Phrase,Search Volume,CPR\nlead came,900,8\nlead came kit,50,2\nzinc came,120,3";
   const file = new File([text], "cerebro.csv", { type: "text/csv" });
   Object.defineProperty(file, "text", { value: async () => text });
@@ -87,4 +88,13 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(screen.getByRole("tab", { name: /Keywords to sort/ })).toHaveTextContent("0");
   expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("2");
   confirm.mockRestore();
+});
+
+it("keeps the lists and the highlighted upload button after a reload", async () => {
+  window.localStorage.setItem("glassco.keywordResearch.v1", JSON.stringify({ version: 1, sources: ["bulk"], pending: [{ phrase: "lead came", volume: null, cpr: null, ads: { impressions: 70, clicks: 7, spend: 0.2, sales: 20, orders: 1 } }], bank: [{ phrase: "zinc came", volume: 120, cpr: 3 }], removed: [] }));
+  render(<KeywordResearchWorkspace />);
+  expect(await screen.findByRole("rowheader", { name: /lead came/ })).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Keyword Bank/ })).toHaveTextContent("1");
+  expect(screen.getByRole("button", { name: "STR" })).toHaveAttribute("data-loaded");
+  expect(screen.getByRole("columnheader", { name: "ACOS" })).toBeVisible();
 });

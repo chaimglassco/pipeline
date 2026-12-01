@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { importAuditReport } from "@/features/dashboard/data/audit-import-client";
 import { addKeywords, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnKeyword, tagKeyword, type Keyword, type KeywordLists, type KeywordMatch, type KeywordTag } from "./keyword-research";
 import s from "./keyword-research.module.css";
+import { loadKeywordState, saveKeywordState } from "./keyword-storage";
 
-// shortcut: lists are kept per browser only; move to shared storage when the team needs one shared keyword bank.
-const STORAGE_KEY = "glassco.keywordResearch.v1";
+// shortcut: lists are kept per browser only (keyword-storage.ts); move to shared storage when the team needs one shared keyword bank.
 const SHOWN = 500;
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -51,16 +51,22 @@ export function KeywordResearchWorkspace() {
 
   // Saved lists are read after mount so the server and first browser render match.
   useEffect(() => {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time load from browser storage
-    setLists(parseSavedKeywordLists(raw));
-    try { const saved = JSON.parse(raw || "null")?.sources; if (Array.isArray(saved)) setSources(saved.filter((item): item is Source => ["h10", "sqp", "bulk"].includes(item))); } catch { /* no saved sources */ }
-    setLoaded(true);
+    let current = true;
+    void loadKeywordState().then(raw => {
+      if (!current) return;
+      setLists(parseSavedKeywordLists(raw));
+      try { const saved = JSON.parse(raw || "null")?.sources; if (Array.isArray(saved)) setSources(saved.filter((item): item is Source => ["h10", "sqp", "bulk"].includes(item))); } catch { /* no saved sources */ }
+      setLoaded(true);
+    });
+    return () => { current = false; };
   }, []);
 
   const save = (next: KeywordLists, nextSources: Source[] = sources) => {
     setLists(next); setSources(nextSources);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, sources: nextSources, ...next })); } catch { setNotice({ text: "This browser could not save the lists. They will be lost when you close the page.", error: true }); }
+    // Reported after the save settles, so a message about the action itself cannot cover a failed save.
+    void saveKeywordState(JSON.stringify({ version: 1, sources: nextSources, ...next })).then(saved => {
+      if (!saved) setNotice({ text: "This browser could not save the lists. They will be lost when you close or reload the page.", error: true });
+    });
   };
 
   const addList = (incoming: Keyword[], source: string, kind: Source) => {
