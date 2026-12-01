@@ -1,7 +1,11 @@
 import { parseAuditCsv, type AuditAd } from "@/features/dashboard/domain/ppc-audit";
 
 /** `via` is set on a moved keyword: the filter words that sent it to its pile, so removing a word can bring it back. */
-export type Keyword = { phrase: string; volume: number | null; cpr: number | null; via?: string[] };
+/** Ad results for a search term, from an Amazon Ads bulk file. */
+export type KeywordAds = { impressions: number; clicks: number; spend: number; sales: number; orders: number };
+export type Keyword = { phrase: string; volume: number | null; cpr: number | null; ads?: KeywordAds; via?: string[] };
+/** ACOS as a percentage, or null when there are no sales to divide by. */
+export const keywordAcos = (ads: KeywordAds) => ads.sales > 0 ? ads.spend / ads.sales * 100 : null;
 export type KeywordTag = "KEEP" | "EXCLUDE" | "";
 /** `pending` is the pasted Helium 10 list still to sort; `bank` and `removed` are the two piles. */
 export type KeywordLists = { pending: Keyword[]; bank: Keyword[]; removed: Keyword[] };
@@ -54,24 +58,33 @@ export function parseKeywords(text: string): Keyword[] {
 }
 
 /**
- * Keywords from an Amazon Ads bulk file: the shopper searches in its search term sheets, most-clicked first.
- * The bulk file has no search volume or CPR, so those stay empty.
+ * Keywords from an Amazon Ads bulk file: the shopper searches in its search term sheets with their ad results
+ * added up across campaigns, most-clicked first. The bulk file has no search volume or CPR, so those stay empty.
  */
 export function keywordsFromBulk(ads: AuditAd[]): Keyword[] {
-  const clicks = new Map<string, number>();
+  const totals = new Map<string, KeywordAds>();
   for (const ad of ads) {
     const phrase = key(ad.query);
     // Placement rows repeat a search term's totals; ASIN rows are product targets, not searches.
     if (!phrase || ad.placement || /^b0[a-z0-9]{8}$/.test(phrase) || /^asin=/.test(phrase)) continue;
-    clicks.set(phrase, (clicks.get(phrase) ?? 0) + ad.clicks);
+    const sum = totals.get(phrase) ?? { impressions: 0, clicks: 0, spend: 0, sales: 0, orders: 0 };
+    sum.impressions += ad.impressions; sum.clicks += ad.clicks; sum.spend += ad.spend; sum.sales += ad.sales; sum.orders += ad.orders;
+    totals.set(phrase, sum);
   }
-  return [...clicks].sort((a, b) => b[1] - a[1]).map(([phrase]) => ({ phrase, volume: null, cpr: null }));
+  // Money sums pick up float noise (0.1 + 0.2); keep cents.
+  const cents = (value: number) => Math.round(value * 100) / 100;
+  return [...totals].sort((a, b) => b[1].clicks - a[1].clicks).map(([phrase, sum]) => ({ phrase, volume: null, cpr: null, ads: { ...sum, spend: cents(sum.spend), sales: cents(sum.sales) } }));
 }
 
-/** Adds new keywords to the pending list, skipping any phrase already in one of the three lists. */
+/**
+ * Adds new keywords to the pending list, skipping any phrase already in one of the three lists.
+ * A keyword already listed without ad results takes them from the incoming file, so a bulk file can be re-uploaded.
+ */
 export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLists {
   const known = new Set([...lists.pending, ...lists.bank, ...lists.removed].map(keyword => key(keyword.phrase)));
-  return { ...lists, pending: [...lists.pending, ...incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase)))] };
+  const adsFor = new Map(incoming.flatMap(keyword => keyword.ads ? [[key(keyword.phrase), keyword.ads] as const] : []));
+  const filled = (list: Keyword[]) => adsFor.size ? list.map(keyword => !keyword.ads && adsFor.has(key(keyword.phrase)) ? { ...keyword, ads: adsFor.get(key(keyword.phrase)) } : keyword) : list;
+  return { pending: [...filled(lists.pending), ...incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase)))], bank: filled(lists.bank), removed: filled(lists.removed) };
 }
 
 /** Moves every pending keyword with this tag to its pile: KEEP to the bank, EXCLUDE to removed. */
@@ -83,7 +96,7 @@ export function moveTagged(lists: KeywordLists, include: string[], exclude: stri
   return tag === "KEEP" ? { ...lists, pending, bank: [...lists.bank, ...moved] } : { ...lists, pending, removed: [...lists.removed, ...moved] };
 }
 
-const unmoved = (keyword: Keyword): Keyword => ({ phrase: keyword.phrase, volume: keyword.volume, cpr: keyword.cpr });
+const unmoved = (keyword: Keyword): Keyword => ({ phrase: keyword.phrase, volume: keyword.volume, cpr: keyword.cpr, ...(keyword.ads ? { ads: keyword.ads } : {}) });
 
 /** Undo for one keyword: puts it back at the top of the pending list. */
 export function returnKeyword(lists: KeywordLists, from: "bank" | "removed", phrase: string): KeywordLists {
@@ -105,13 +118,23 @@ export function returnByWord(lists: KeywordLists, from: "bank" | "removed", word
 
 export function keywordsToCsv(keywords: Keyword[]) {
   const cell = (value: string | number | null) => { const text = value == null ? "" : String(value); return /[",\r\n]/.test(text) || /^[=+\-@]/.test(text) ? `"${text.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"` : text; };
-  return ["Keyword Phrase,Search Volume,CPR", ...keywords.map(keyword => [keyword.phrase, keyword.volume, keyword.cpr].map(cell).join(","))].join("\r\n");
+  // Ad columns are added only when the list has bulk-file keywords.
+  const withAds = keywords.some(keyword => keyword.ads);
+  const adCells = (ads?: KeywordAds) => ads ? [ads.impressions, ads.clicks, ads.spend, ads.sales, ads.orders, keywordAcos(ads)?.toFixed(2) ?? null] : [null, null, null, null, null, null];
+  return [`Keyword Phrase,Search Volume,CPR${withAds ? ",Impressions,Clicks,Spend,Sales,Orders,ACOS %" : ""}`,
+    ...keywords.map(keyword => [keyword.phrase, keyword.volume, keyword.cpr, ...(withAds ? adCells(keyword.ads) : [])].map(cell).join(","))].join("\r\n");
+}
+
+function savedAds(value: unknown): KeywordAds | null {
+  const ads = value as Partial<KeywordAds> | null;
+  const fields = [ads?.impressions, ads?.clicks, ads?.spend, ads?.sales, ads?.orders];
+  return fields.every(field => typeof field === "number" && Number.isFinite(field)) ? { impressions: fields[0]!, clicks: fields[1]!, spend: fields[2]!, sales: fields[3]!, orders: fields[4]! } : null;
 }
 
 export function parseSavedKeywordLists(raw: string | null): KeywordLists {
   try {
     const value = JSON.parse(raw || "null");
-    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(Array.isArray(item.via) ? { via: item.via.filter((word: unknown) => typeof word === "string") } : {}) }] : []) : [];
+    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}), ...(Array.isArray(item.via) ? { via: item.via.filter((word: unknown) => typeof word === "string") } : {}) }] : []) : [];
     return value?.version === 1 ? { pending: list(value.pending), bank: list(value.bank), removed: list(value.removed) } : EMPTY_KEYWORD_LISTS;
   } catch { return EMPTY_KEYWORD_LISTS; }
 }

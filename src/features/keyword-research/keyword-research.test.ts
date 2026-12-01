@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditAd } from "@/features/dashboard/domain/ppc-audit";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword } from "./keyword-research";
+import { addKeywords, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnByWord, returnKeyword, tagKeyword } from "./keyword-research";
 
 describe("keyword tagging", () => {
   it("keeps keywords with every must-contain word and lets an exclude word win", () => {
@@ -29,10 +29,23 @@ describe("reading keywords", () => {
     expect(parseKeywords(csv)).toEqual([{ phrase: "glass cutter", volume: 8178, cpr: null }, { phrase: "horseshoe nails", volume: 436, cpr: null }]);
   });
 
-  it("reads shopper searches from a bulk file, most-clicked first", () => {
-    const ad = (query: string, clicks: number, placement = "") => ({ query, clicks, placement }) as AuditAd;
-    expect(keywordsFromBulk([ad("zinc came", 2), ad("Lead  Came", 3), ad("lead came", 4), ad("lead came", 9, "Top of search"), ad("b0dysbw3x5", 50), ad("", 5)]))
-      .toEqual([{ phrase: "lead came", volume: null, cpr: null }, { phrase: "zinc came", volume: null, cpr: null }]);
+  it("reads shopper searches from a bulk file with their ad results added up, most-clicked first", () => {
+    const ad = (query: string, clicks: number, placement = "") => ({ query, clicks, placement, impressions: clicks * 10, spend: 0.1, sales: clicks > 3 ? 20 : 0, orders: clicks > 3 ? 1 : 0 }) as AuditAd;
+    const found = keywordsFromBulk([ad("zinc came", 2), ad("Lead  Came", 3), ad("lead came", 4), ad("lead came", 9, "Top of search"), ad("b0dysbw3x5", 50), ad("", 5)]);
+    expect(found).toEqual([
+      { phrase: "lead came", volume: null, cpr: null, ads: { impressions: 70, clicks: 7, spend: 0.2, sales: 20, orders: 1 } },
+      { phrase: "zinc came", volume: null, cpr: null, ads: { impressions: 20, clicks: 2, spend: 0.1, sales: 0, orders: 0 } },
+    ]);
+    expect(keywordAcos(found[0].ads!)).toBe(1);
+    expect(keywordAcos(found[1].ads!)).toBeNull();
+    expect(keywordsToCsv(found)).toBe("Keyword Phrase,Search Volume,CPR,Impressions,Clicks,Spend,Sales,Orders,ACOS %\r\nlead came,,,70,7,0.2,20,1,1.00\r\nzinc came,,,20,2,0.1,0,0,");
+    const saved = parseSavedKeywordLists(JSON.stringify({ version: 1, pending: [], removed: [], bank: found }));
+    expect(returnAll(saved, "bank").pending[0].ads).toEqual(found[0].ads); // ad results survive saving and moving back
+    // Re-uploading fills ad results into keywords that were loaded without them.
+    const old = { pending: [{ phrase: "lead came", volume: null, cpr: null }], bank: [], removed: [{ phrase: "zinc came", volume: 5, cpr: null }] };
+    const refreshed = addKeywords(old, found);
+    expect(refreshed.pending).toEqual([found[0]]);
+    expect(refreshed.removed[0]).toEqual({ phrase: "zinc came", volume: 5, cpr: null, ads: found[1].ads });
   });
 
   it("reads rows pasted from Excel, with or without a header row", () => {
