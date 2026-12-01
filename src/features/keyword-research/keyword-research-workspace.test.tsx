@@ -15,7 +15,9 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   const keep = () => screen.getByRole("button", { name: /^Keep/ });
   const remove = () => screen.getByRole("button", { name: /^Remove \d/ });
   expect(keep()).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Must contain 1"), { target: { value: "LEAD" } });
+  const word = (label: string, text: string) => { const box = screen.getByLabelText(label); fireEvent.change(box, { target: { value: text } }); fireEvent.keyDown(box, { key: "Enter" }); };
+  word("Must contain word", "LEAD");
+  expect(within(screen.getByRole("list", { name: "Must contain words" })).getByRole("listitem")).toHaveTextContent("lead");
   // An exclude word counts once Enter is pressed, and is listed with a remove button.
   const excludeBox = screen.getByLabelText("Exclude word");
   fireEvent.change(excludeBox, { target: { value: "Kit" } });
@@ -24,11 +26,8 @@ it("pastes keywords, tags them from the filter words, moves them to the piles an
   expect(excludeBox).toHaveValue("");
   fireEvent.change(excludeBox, { target: { value: "brass, kit," } });
   expect(within(screen.getByRole("list", { name: "Exclude words" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["kit×", "brass×"]);
-  fireEvent.click(screen.getByRole("button", { name: "Stop excluding brass" }));
-  // Filling the last box adds another, so filters are not limited to a fixed number.
-  expect(screen.queryByLabelText("Must contain 3")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Must contain 2"), { target: { value: "came" } });
-  expect(screen.getByLabelText("Must contain 3")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "Remove brass from exclude" }));
+  word("Must contain word", "came");
   expect(keep()).toHaveTextContent("Keep 1");
   // OR keeps a keyword with any must-contain word: "zinc came" has "came".
   fireEvent.click(screen.getByRole("radio", { name: "OR: any word" }));

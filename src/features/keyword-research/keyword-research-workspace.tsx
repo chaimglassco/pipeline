@@ -10,16 +10,32 @@ const count = new Intl.NumberFormat("en-US");
 type Tab = "pending" | "bank" | "removed";
 const TAB_LABELS: Record<Tab, string> = { pending: "Keywords to sort", bank: "Keyword Bank", removed: "Removed Keywords" };
 
-// Filter boxes grow on their own: filling the last box adds an empty one, so there is no limit on words.
-const withWord = (list: string[], index: number, word: string) => { const next = list.map((item, at) => at === index ? word : item); return next.at(-1) ? [...next, ""] : next; };
+/**
+ * One field for a list of filter words: Enter (or a comma) adds the typed text, × or Backspace removes a word.
+ * The word list grows to a fixed height, then scrolls, so the Keep and Remove buttons stay in view.
+ */
+function WordField({ label, kind, words, onChange, placeholder }: { label: string; kind: "keep" | "exclude"; words: string[]; onChange: (words: string[]) => void; placeholder: string }) {
+  const [draft, setDraft] = useState("");
+  const add = (text: string) => {
+    const typed = text.split(",").map(word => word.trim().toLowerCase()).filter(Boolean);
+    onChange([...words, ...typed.filter((word, index) => !words.includes(word) && typed.indexOf(word) === index)]);
+    setDraft("");
+  };
+  return <>
+    {words.length ? <ul className={s.chips} data-kind={kind} aria-label={`${label} words`}>{words.map(word => <li key={word}>{word}<button type="button" aria-label={`Remove ${word} from ${label.toLowerCase()}`} onClick={() => onChange(words.filter(item => item !== word))}>×</button></li>)}</ul> : null}
+    <input type="text" aria-label={`${label} word`} value={draft} placeholder={placeholder} onChange={event => event.target.value.includes(",") ? add(event.target.value) : setDraft(event.target.value)} onKeyDown={event => {
+      if (event.key === "Enter") { event.preventDefault(); add(draft); }
+      if (event.key === "Backspace" && !draft && words.length) onChange(words.slice(0, -1));
+    }} />
+  </>;
+}
 
 /** The Excel "Keyword Bank Search Engine": type words, see which keywords they tag, then move them to a pile. */
 export function KeywordResearchWorkspace() {
   const [lists, setLists] = useState<KeywordLists>(EMPTY_KEYWORD_LISTS);
   const [loaded, setLoaded] = useState(false);
-  const [mustHave, setMustHave] = useState(["", ""]);
+  const [mustHave, setMustHave] = useState<string[]>([]);
   const [exclude, setExclude] = useState<string[]>([]);
-  const [excludeDraft, setExcludeDraft] = useState("");
   const [match, setMatch] = useState<KeywordMatch>("all");
   const [tab, setTab] = useState<Tab>("pending");
   const [view, setView] = useState<"all" | KeywordTag>("all");
@@ -56,12 +72,6 @@ export function KeywordResearchWorkspace() {
     }
   };
 
-  // Enter (or a comma) turns the typed text into exclude words; words already listed are not added twice.
-  const addExclude = (text: string) => {
-    const typed = text.split(",").map(word => word.trim().toLowerCase()).filter(Boolean);
-    setExclude(current => [...current, ...typed.filter((word, index) => !current.includes(word) && typed.indexOf(word) === index)]);
-    setExcludeDraft("");
-  };
   const tags = lists.pending.map(keyword => tagKeyword(keyword.phrase, mustHave, exclude, match));
   const keepCount = tags.filter(tag => tag === "KEEP").length;
   const excludeCount = tags.filter(tag => tag === "EXCLUDE").length;
@@ -88,7 +98,7 @@ export function KeywordResearchWorkspace() {
     <aside className={`${s.card} ${s.filter}`} aria-labelledby="keyword-filter-heading">
       <div className={s.titleRow}>
         <h2 id="keyword-filter-heading">Search bar filter</h2>
-        {mustHave.some(Boolean) || exclude.length || excludeDraft ? <button type="button" className={s.link} onClick={() => { setMustHave(["", ""]); setExclude([]); setExcludeDraft(""); }}>Clear words</button> : null}
+        {mustHave.length || exclude.length ? <button type="button" className={s.link} onClick={() => { setMustHave([]); setExclude([]); }}>Clear words</button> : null}
       </div>
       <fieldset className={s.group}>
         <legend>Must contain</legend>
@@ -96,20 +106,15 @@ export function KeywordResearchWorkspace() {
           <label><input type="radio" name="keyword-match" checked={match === "all"} onChange={() => setMatch("all")} />AND: all words</label>
           <label><input type="radio" name="keyword-match" checked={match === "any"} onChange={() => setMatch("any")} />OR: any word</label>
         </div>
-        {mustHave.map((word, index) => <input key={index} type="text" aria-label={`Must contain ${index + 1}`} value={word} placeholder={index ? match === "any" ? "or this word" : "and also this word" : "e.g. lead came"} onChange={event => setMustHave(current => withWord(current, index, event.target.value))} />)}
+        <WordField label="Must contain" kind="keep" words={mustHave} onChange={setMustHave} placeholder="Type a word, press Enter" />
       </fieldset>
       <fieldset className={s.group}>
         <legend>Exclude (any of these)</legend>
-        {/* The word list grows to a fixed height, then scrolls, so the Keep and Remove buttons stay in view. */}
-        {exclude.length ? <ul className={s.chips} aria-label="Exclude words">{exclude.map(word => <li key={word}>{word}<button type="button" aria-label={`Stop excluding ${word}`} onClick={() => setExclude(current => current.filter(item => item !== word))}>×</button></li>)}</ul> : null}
-        <input type="text" aria-label="Exclude word" value={excludeDraft} placeholder="Type a word, press Enter" onChange={event => event.target.value.includes(",") ? addExclude(event.target.value) : setExcludeDraft(event.target.value)} onKeyDown={event => {
-          if (event.key === "Enter") { event.preventDefault(); addExclude(excludeDraft); }
-          if (event.key === "Backspace" && !excludeDraft) setExclude(current => current.slice(0, -1));
-        }} />
+        <WordField label="Exclude" kind="exclude" words={exclude} onChange={setExclude} placeholder="Type a word, press Enter" />
       </fieldset>
       <button type="button" className={`${s.button} ${s.keep}`} disabled={!keepCount} onClick={() => move("KEEP")}>Keep {count.format(keepCount)} → Keyword Bank</button>
       <button type="button" className={`${s.button} ${s.remove}`} disabled={!excludeCount} onClick={() => move("EXCLUDE")}>Remove {count.format(excludeCount)} → Removed Keywords</button>
-      <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. Press Enter to add an exclude word. Matching ignores capital letters and also matches inside longer words.</p>
+      <p>KEEP: contains {match === "any" ? "at least one" : "every"} must-contain word. EXCLUDE: contains any exclude word. EXCLUDE wins. Press Enter to add a word. Matching ignores capital letters and also matches inside longer words.</p>
     </aside>
 
     <section className={s.card} aria-label="Keyword lists">

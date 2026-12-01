@@ -57,3 +57,5 @@
 .tabRow { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; border-bottom: 1px solid #e4e4e7; }
 .tabRow .tabs { border-bottom: 0; }
 .tabRow .actions { padding-bottom: 6px; }
+.chips[data-kind="keep"] li { background: #bbf7d0; color: #14532d; }
+.chips[data-kind="keep"] button:hover { background: #86efac; }
