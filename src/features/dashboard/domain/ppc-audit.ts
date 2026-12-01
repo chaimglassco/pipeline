@@ -59,6 +59,7 @@ export function parseAuditAds(sheets: AuditSheet[], onRepeatedRow?: () => void):
   const multiAdGroupSbIds = new Set<string>();
   if (multiAdGroupSb?.rows.length) { const get = (row: string[]) => reader(multiAdGroupSb.rows[0], row)("Campaign ID"); multiAdGroupSb.rows.slice(1).forEach(row => { const id = get(row); if (id) multiAdGroupSbIds.add(id); }); }
   for (const sheet of sheets) {
+    if (/_COLUMN_IDS$/i.test(sheet.name.trim())) continue; // Amazon's hidden column-code lookup sheet, not ad rows
     const legacySb = multiAdGroupSbIds.size > 0 && norm(sheet.name) === norm("Sponsored Brands Campaigns");
     const h = sheet.rows.findIndex(row => row.some(c => norm(c) === "spend") && row.some(c => norm(c) === "clicks") && row.some(c => norm(c) === "impressions"));
     if (h < 0) continue;
@@ -93,7 +94,7 @@ export function parseAuditAds(sheets: AuditSheet[], onRepeatedRow?: () => void):
         const adjustment = get("Percentage", "Placement Percentage", "Placement Bid Adjustment", "Bid Adjustment");
         if (adjustment) ad.placementBidAdjustment = number(adjustment.replace(/^\+/, ""), `${sheet.name}, row ${i + 1}, placement bid adjustment`);
       }
-      const identity = JSON.stringify([ad.type, ad.entity, ad.campaignId, ad.adGroup, ad.asin, ad.sku, ad.target, ad.query, ad.match, ad.placement, ad.keywordId || "", ad.adGroupId || "", ad.targetId || ""]);
+      const identity = JSON.stringify([ad.type, ad.entity, ad.campaignId, ad.adGroup, ad.asin, ad.sku, ad.target, ad.query, ad.match, ad.placement, ad.keywordId || "", ad.adGroupId || "", ad.targetId || "", get("Video Asset ID")]); // one ad group can hold several videos
       // Compare all source columns too: an unmodelled creative/segment field must
       // never turn distinct report rows into an apparent exact duplicate.
       const previous = identities.get(identity);

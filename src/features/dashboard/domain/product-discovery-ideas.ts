@@ -1,5 +1,5 @@
 import type { AuditAd } from "./ppc-audit";
-import { isCoveredByCatalog } from "./product-discovery";
+import { isCoveredByCatalog, type DiscoveryCatalogProduct } from "./product-discovery";
 
 export const IDEA_VERDICTS = ["Not sold", "Size or type we don't carry", "Check: we resell something close"] as const;
 export type IdeaVerdict = typeof IDEA_VERDICTS[number];
@@ -55,9 +55,10 @@ export function ideaFromTerms(name: string, verdict: IdeaVerdict, source: Produc
 
 /**
  * Finds new-product ideas in an Amazon bulk file: shopper searches that got ad clicks but no order. A search
- * with any order is one we already satisfy. What we sell is every SKU with a Product Ad row in the same file.
+ * with any order is one we already satisfy. What we sell is every SKU with a Product Ad row in the same file,
+ * plus `known` products (dashboard names, tags and SKUs).
  */
-export function discoverFromBulk(ads: AuditAd[]): BulkDiscovery {
+export function discoverFromBulk(ads: AuditAd[], known: DiscoveryCatalogProduct[] = []): BulkDiscovery {
   const catalog = [...new Set(ads.filter(ad => ad.entity === "productad" && ad.sku).map(ad => ad.sku.trim()))];
   const merged = new Map<string, IdeaTerm & { orders: number }>();
   for (const ad of ads) {
@@ -68,7 +69,7 @@ export function discoverFromBulk(ads: AuditAd[]): BulkDiscovery {
     if (!current) { merged.set(term, { term, clicks: ad.clicks, impressions: ad.impressions, spend: ad.spend, orders: ad.orders }); continue; }
     current.clicks += ad.clicks; current.impressions += ad.impressions; current.spend += ad.spend; current.orders += ad.orders;
   }
-  const catalogProducts = catalog.map(name => ({ name }));
+  const catalogProducts = [...catalog.map(name => ({ name })), ...known];
   const grouped = new Map<IdeaRule, IdeaTerm[]>();
   const unsorted: IdeaTerm[] = [];
   for (const { orders, ...term } of merged.values()) {

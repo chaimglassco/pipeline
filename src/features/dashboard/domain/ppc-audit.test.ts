@@ -9,6 +9,15 @@ describe("uploaded PPC audit", () => {
     expect(parseAuditCsv('A,B\r\n"hello, world","a""b"\r\n')).toEqual([["A", "B"], ["hello, world", 'a"b']]);
     expect(() => parseAuditCsv('"unclosed')).toThrow("unclosed");
   });
+  it("skips Amazon's column-code sheet and keeps several videos in one ad group", () => {
+    const videoHeaders = [...headers, "Video Asset ID"];
+    const video = (asset: string) => ["Sponsored Products", "Video", "1", "Main", "Group", "", "", "", "0", "0", "0", "0", "0", asset];
+    const ads = parseAuditAds([
+      { name: "SP_COLUMN_IDS", rows: [headers, ["PRODUCT", "ENTITY", "SP_CAMPAIGN_ID", "SP_CAMPAIGN_NAME", "SP_AD_GROUP_NAME", "SP_SELLER_ASIN", "", "", "SPEND", "SALES", "ORDERS", "CLICKS", "IMPRESSIONS"]] },
+      { name: "Sponsored Products Campaigns", rows: [videoHeaders, video("asset-1"), video("asset-2")] },
+    ]);
+    expect(ads.map(ad => ad.entity)).toEqual(["video", "video"]);
+  });
   it("avoids summing campaign and keyword copies of the same spend", () => {
     const ads = parseAuditAds(sheet([campaign, keyword]));
     expect(auditTotals(auditCampaignLevel(ads))).toMatchObject({ spend: 20, sales: 100, orders: 4 });
