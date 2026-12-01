@@ -146,9 +146,9 @@ export function KeywordResearchWorkspace() {
           {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.button} data-loaded={sources.includes("h10") || undefined} disabled={reading} onClick={() => fileInput.current?.click()}>Upload Helium 10 CSV</button>
-          <button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} onClick={() => fileInput.current?.click()}>Upload search query report</button>
-          <button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "Upload bulk file"}</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("h10") || undefined} disabled={reading} title="Upload a Helium 10 CSV" onClick={() => fileInput.current?.click()}>H10</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} title="Upload a Brand Analytics search query report (CSV)" onClick={() => fileInput.current?.click()}>SQP</button>
+          <button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} title="Upload an Amazon Ads bulk file; its search term report is read" onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "STR"}</button>
           <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
             if (!window.confirm("Clear all three lists? Keywords to sort, Keyword Bank and Removed Keywords are deleted. This cannot be undone.")) return;
             save(EMPTY_KEYWORD_LISTS, []); setNotice({ text: "All lists cleared." });
@@ -173,7 +173,7 @@ export function KeywordResearchWorkspace() {
             }}>Move all back to Keywords to sort</button>}
         <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV, a Brand Analytics search query report or an Amazon Ads bulk file. Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords to sort. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>

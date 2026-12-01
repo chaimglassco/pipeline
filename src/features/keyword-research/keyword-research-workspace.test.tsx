@@ -11,12 +11,12 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   const file = new File([text], "cerebro.csv", { type: "text/csv" });
   Object.defineProperty(file, "text", { value: async () => text });
   expect(screen.queryByRole("button", { name: "Paste keywords" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Upload Helium 10 CSV" })).not.toHaveAttribute("data-loaded");
+  expect(screen.getByRole("button", { name: "H10" })).not.toHaveAttribute("data-loaded");
   fireEvent.change(screen.getByLabelText("Helium 10 or search query report CSV file"), { target: { files: [file] } });
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added 3 keywords"));
   // The button of the loaded file type is highlighted; the others are not.
-  expect(screen.getByRole("button", { name: "Upload Helium 10 CSV" })).toHaveAttribute("data-loaded");
-  expect(screen.getByRole("button", { name: "Upload search query report" })).not.toHaveAttribute("data-loaded");
+  expect(screen.getByRole("button", { name: "H10" })).toHaveAttribute("data-loaded");
+  expect(screen.getByRole("button", { name: "SQP" })).not.toHaveAttribute("data-loaded");
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).sources).toEqual(["h10"]);
   const phrases = () => within(screen.getByRole("table", { name: "Keywords to sort" })).getAllByRole("rowheader").map(cell => cell.textContent);
   expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
