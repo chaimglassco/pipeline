@@ -49,25 +49,33 @@ export function KeywordResearchWorkspace() {
   const bulkInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
 
-  // Saved lists are read after mount so the server and first browser render match.
+  // Saved lists and filter words are read after mount so the server and first browser render match.
   useEffect(() => {
     let current = true;
     void loadKeywordState().then(raw => {
       if (!current) return;
       setLists(parseSavedKeywordLists(raw));
-      try { const saved = JSON.parse(raw || "null")?.sources; if (Array.isArray(saved)) setSources(saved.filter((item): item is Source => ["h10", "sqp", "bulk"].includes(item))); } catch { /* no saved sources */ }
+      try {
+        const saved = JSON.parse(raw || "null");
+        const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && !!item) : [];
+        setSources(strings(saved?.sources).filter((item): item is Source => ["h10", "sqp", "bulk"].includes(item)));
+        setMustHave(strings(saved?.filter?.mustHave)); setExclude(strings(saved?.filter?.exclude));
+        if (saved?.filter?.match === "any") setMatch("any");
+      } catch { /* nothing saved */ }
       setLoaded(true);
     });
     return () => { current = false; };
   }, []);
 
-  const save = (next: KeywordLists, nextSources: Source[] = sources) => {
-    setLists(next); setSources(nextSources);
-    // Reported after the save settles, so a message about the action itself cannot cover a failed save.
-    void saveKeywordState(JSON.stringify({ version: 1, sources: nextSources, ...next })).then(saved => {
+  // Everything on the page is saved whenever it changes: the three lists, the highlighted upload buttons and the filter words.
+  useEffect(() => {
+    if (!loaded) return; // do not overwrite what is saved with the empty first render
+    void saveKeywordState(JSON.stringify({ version: 1, sources, filter: { mustHave, exclude, match }, ...lists })).then(saved => {
       if (!saved) setNotice({ text: "This browser could not save the lists. They will be lost when you close or reload the page.", error: true });
     });
-  };
+  }, [loaded, lists, sources, mustHave, exclude, match]);
+
+  const save = (next: KeywordLists, nextSources: Source[] = sources) => { setLists(next); setSources(nextSources); };
 
   const addList = (incoming: Keyword[], source: string, kind: Source) => {
     if (!incoming.length) { setNotice({ text: `No keywords found in ${source}.`, error: true }); return false; }

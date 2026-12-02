@@ -91,10 +91,17 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
 });
 
 it("keeps the lists and the highlighted upload button after a reload", async () => {
-  window.localStorage.setItem("glassco.keywordResearch.v1", JSON.stringify({ version: 1, sources: ["bulk"], pending: [{ phrase: "lead came", volume: null, cpr: null, ads: { impressions: 70, clicks: 7, spend: 0.2, sales: 20, orders: 1 } }], bank: [{ phrase: "zinc came", volume: 120, cpr: 3 }], removed: [] }));
+  window.localStorage.setItem("glassco.keywordResearch.v1", JSON.stringify({ version: 1, sources: ["bulk"], filter: { mustHave: ["lead"], exclude: ["kit"], match: "any" }, pending: [{ phrase: "lead came", volume: null, cpr: null, ads: { impressions: 70, clicks: 7, spend: 0.2, sales: 20, orders: 1 } }], bank: [{ phrase: "zinc came", volume: 120, cpr: 3 }], removed: [] }));
   render(<KeywordResearchWorkspace />);
   expect(await screen.findByRole("rowheader", { name: /lead came/ })).toBeVisible();
   expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("1");
   expect(screen.getByRole("button", { name: "STR" })).toHaveAttribute("data-loaded");
   expect(screen.getByRole("columnheader", { name: "ACOS" })).toBeVisible();
+  // Filter words and the AND / OR choice come back too, and new words are saved as they are entered.
+  expect(within(screen.getByRole("list", { name: "Must contain words" })).getByRole("listitem")).toHaveTextContent("lead");
+  expect(within(screen.getByRole("list", { name: "Exclude words" })).getByRole("listitem")).toHaveTextContent("kit");
+  expect(screen.getByRole("radio", { name: "OR: any word" })).toBeChecked();
+  const box = screen.getByLabelText("Exclude word");
+  fireEvent.change(box, { target: { value: "zinc" } }); fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).filter).toEqual({ mustHave: ["lead"], exclude: ["kit", "zinc"], match: "any" }));
 });
