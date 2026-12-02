@@ -166,12 +166,15 @@ export function KeywordResearchWorkspace() {
               save({ ...lists, pending: [] });
               setNotice({ text: `Cleared ${count.format(cleared)} keywords from Keyword Source.` });
             }}>Clear this list</button>
-          : <button type="button" className={s.button} disabled={!lists[tab].length} onClick={() => {
-              const moved = lists[tab].length;
-              save(returnAll(lists, tab)); setTab("pending");
-              setNotice({ text: `Moved ${count.format(moved)} keywords from ${TAB_LABELS[tab]} back to Keyword Source.` });
-            }}>Move all back to Keyword Source</button>}
-        <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
+          : <span />}
+        <div className={s.actions}>
+          {tab === "pending" ? null : <button type="button" className={s.button} disabled={!lists[tab].length} onClick={() => {
+            const moved = lists[tab].length;
+            save(returnAll(lists, tab)); setTab("pending");
+            setNotice({ text: `Moved ${count.format(moved)} keywords from ${TAB_LABELS[tab]} back to Keyword Source.` });
+          }}>Move all back to Keyword Source</button>}
+          <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
+        </div>
       </div>
       {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
