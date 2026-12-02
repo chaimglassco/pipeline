@@ -26,7 +26,14 @@ describe("reading keywords", () => {
 
   it("reads a Brand Analytics search query report, skipping its first info line", () => {
     const csv = 'Brand=["Glassco"],Reporting Range=["Weekly"],Select week=["Week 48 | 2026-11-22 - 2026-11-28 2026"]\r\n"Search Query","Search Query Score","Search Query Volume","Impressions: Total Count"\r\n"glass cutter","2","8178","900"\r\n"horseshoe nails","9","436","53"\r\n';
-    expect(parseKeywords(csv)).toEqual([{ phrase: "glass cutter", volume: 8178, cpr: null }, { phrase: "horseshoe nails", volume: 436, cpr: null }]);
+    expect(parseKeywords(csv)).toEqual([{ phrase: "glass cutter", volume: null, cpr: null, sqpVolume: 8178 }, { phrase: "horseshoe nails", volume: null, cpr: null, sqpVolume: 436 }]);
+    // The same keyword from H10 and SQP becomes one row with both volumes, whichever file comes first.
+    const h10 = parseKeywords("Keyword Phrase,Search Volume,CPR\nGlass Cutter,20646,60");
+    const both = { phrase: "Glass Cutter", volume: 20646, cpr: 60, sqpVolume: 8178 };
+    expect(addKeywords(addKeywords(EMPTY_KEYWORD_LISTS, h10), parseKeywords(csv)).pending[0]).toEqual(both);
+    expect(addKeywords(addKeywords(EMPTY_KEYWORD_LISTS, parseKeywords(csv)), h10).pending[0]).toEqual({ ...both, phrase: "glass cutter" });
+    expect(keywordsToCsv([both])).toBe("Keyword Phrase,H10 SV,SQP SV,CPR\r\nGlass Cutter,20646,8178,60");
+    expect(parseSavedKeywordLists(JSON.stringify({ version: 1, pending: [both], bank: [], removed: [] })).pending[0]).toEqual(both);
   });
 
   it("reads shopper searches from a bulk file with their ad results added up, most-clicked first", () => {
@@ -38,7 +45,7 @@ describe("reading keywords", () => {
     ]);
     expect(keywordAcos(found[0].ads!)).toBe(1);
     expect(keywordAcos(found[1].ads!)).toBeNull();
-    expect(keywordsToCsv(found)).toBe("Keyword Phrase,Search Volume,CPR,Impressions,Clicks,Spend,Sales,Orders,ACOS %\r\nlead came,,,70,7,0.2,20,1,1.00\r\nzinc came,,,20,2,0.1,0,0,");
+    expect(keywordsToCsv(found)).toBe("Keyword Phrase,H10 SV,SQP SV,CPR,Impressions,Clicks,Spend,Sales,Orders,ACOS %\r\nlead came,,,,70,7,0.2,20,1,1.00\r\nzinc came,,,,20,2,0.1,0,0,");
     const saved = parseSavedKeywordLists(JSON.stringify({ version: 1, pending: [], removed: [], bank: found }));
     expect(returnAll(saved, "bank").pending[0].ads).toEqual(found[0].ads); // ad results survive saving and moving back
     // Re-uploading fills ad results into keywords that were loaded without them.
@@ -83,7 +90,7 @@ describe("sorting keywords into piles", () => {
   });
 
   it("exports safe CSV and restores saved lists", () => {
-    expect(keywordsToCsv([{ phrase: 'a, "b"', volume: 5, cpr: null }, { phrase: "=cmd", volume: null, cpr: 1 }])).toBe('Keyword Phrase,Search Volume,CPR\r\n"a, ""b""",5,\r\n"\'=cmd",,1');
+    expect(keywordsToCsv([{ phrase: 'a, "b"', volume: 5, cpr: null }, { phrase: "=cmd", volume: null, cpr: 1 }])).toBe('Keyword Phrase,H10 SV,SQP SV,CPR\r\n"a, ""b""",5,,\r\n"\'=cmd",,,1');
     expect(parseSavedKeywordLists(JSON.stringify({ version: 1, ...lists })).pending).toHaveLength(3);
     expect(parseSavedKeywordLists("not json")).toEqual(EMPTY_KEYWORD_LISTS);
   });

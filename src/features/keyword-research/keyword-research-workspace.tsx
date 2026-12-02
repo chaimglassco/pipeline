@@ -82,7 +82,7 @@ export function KeywordResearchWorkspace() {
     const next = addKeywords(lists, incoming);
     const added = next.pending.length - lists.pending.length;
     save(next, sources.includes(kind) ? sources : [...sources, kind]);
-    setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list${incoming.some(keyword => keyword.ads) ? "; their ad results were updated" : " and were skipped"}.` : ""}` });
+    setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list; any numbers they were missing were filled in.` : ""}` });
     setTab("pending");
     return true;
   };
@@ -111,12 +111,12 @@ export function KeywordResearchWorkspace() {
   const filtering = mustHave.length > 0 || exclude.length > 0;
   const rows = tab === "pending"
     // While filter words are entered, only the keywords they tag are listed (KEEP, then EXCLUDE); each group by search volume, highest first.
-    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => !filtering || row.tag).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
+    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => !filtering || row.tag).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1) || (b.sqpVolume ?? -1) - (a.sqpVolume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
     : lists[tab].map(keyword => ({ ...keyword, tag: "" as KeywordTag }));
 
   // Columns follow the data: search volume and CPR for Helium 10 and search query reports, ad results for bulk files.
   const showAds = rows.some(row => row.ads);
-  const showVolume = !showAds || rows.some(row => row.volume != null || row.cpr != null);
+  const showVolume = !showAds || rows.some(row => row.volume != null || row.cpr != null || row.sqpVolume != null);
   const download = () => {
     const url = URL.createObjectURL(new Blob([keywordsToCsv(lists[tab])], { type: "text/csv" }));
     const link = document.createElement("a");
@@ -187,14 +187,14 @@ export function KeywordResearchWorkspace() {
       </div>
       {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match the filter words." : "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
-          <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
+          <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number title="Helium 10 search volume (monthly estimate)">H10 SV</th><th scope="col" data-number title="Brand Analytics search query volume (for the report's week)">SQP SV</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
             <th scope="row"><span className={s.phrase}>
               <a className={s.amazon} href={`https://www.amazon.com/s?k=${encodeURIComponent(row.phrase)}`} target="_blank" rel="noopener noreferrer" aria-label={`Search Amazon for ${row.phrase}`} title="Search on Amazon">
 {/* The letter is drawn in CSS so it is not part of the keyword text when rows are copied. */}
                 <svg viewBox="3 14.5 19 6" width="16" height="5" aria-hidden="true"><path d="M4 17.5c5 3 11 3 16 0" fill="none" stroke="#f90" strokeWidth="2" strokeLinecap="round" /><path d="M17.5 15.6l2.9 1.6-1.4 2.8" fill="none" stroke="#f90" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </a>{row.phrase}</span></th>
-            {showVolume ? <><td data-number>{row.volume == null ? "—" : count.format(row.volume)}</td><td data-number>{row.cpr == null ? "—" : count.format(row.cpr)}</td></> : null}
+            {showVolume ? <><td data-number>{row.volume == null ? "—" : count.format(row.volume)}</td><td data-number>{row.sqpVolume == null ? "—" : count.format(row.sqpVolume)}</td><td data-number>{row.cpr == null ? "—" : count.format(row.cpr)}</td></> : null}
             {showAds ? row.ads ? <><td data-number>{count.format(row.ads.impressions)}</td><td data-number>{count.format(row.ads.clicks)}</td><td data-number>{money.format(row.ads.spend)}</td><td data-number>{money.format(row.ads.sales)}</td><td data-number>{count.format(row.ads.orders)}</td><td data-number>{keywordAcos(row.ads) == null ? "—" : `${keywordAcos(row.ads)!.toFixed(1)}%`}</td></> : <td colSpan={6} data-number>—</td> : null}
             <td>{tab === "pending" ? row.tag ? <span className={s.tag} data-tag={row.tag}>{row.tag}</span> : null : <button type="button" className={s.link} aria-label={`Return ${row.phrase} to Keyword Source`} onClick={() => save(returnKeyword(lists, tab, row.phrase))}>Return</button>}</td>
           </tr>)}</tbody>

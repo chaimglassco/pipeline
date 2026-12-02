@@ -2,7 +2,11 @@ import { parseAuditCsv, type AuditAd } from "@/features/dashboard/domain/ppc-aud
 
 /** Ad results for a search term, from an Amazon Ads bulk file. */
 export type KeywordAds = { impressions: number; clicks: number; spend: number; sales: number; orders: number };
-export type Keyword = { phrase: string; volume: number | null; cpr: number | null; ads?: KeywordAds };
+/**
+ * `volume` is Helium 10's search volume (a monthly estimate); `sqpVolume` is Brand Analytics' search query volume
+ * (a count for the report's week). They are different scales, so they are kept and shown apart.
+ */
+export type Keyword = { phrase: string; volume: number | null; cpr: number | null; sqpVolume?: number; ads?: KeywordAds };
 /** ACOS as a percentage, or null when there are no sales to divide by. */
 export const keywordAcos = (ads: KeywordAds) => ads.sales > 0 ? ads.spend / ads.sales * 100 : null;
 export type KeywordTag = "KEEP" | "EXCLUDE" | "";
@@ -34,7 +38,7 @@ function number(text: string | undefined) {
 
 /**
  * Reads keywords from a Helium 10 CSV export, a Brand Analytics Search Query Performance CSV (search query and
- * its search volume), or rows pasted out of Excel (tab-separated).
+ * its search volume, kept as `sqpVolume`), or rows pasted out of Excel (tab-separated).
  * With a header row, columns are found by name; without one they are read as phrase, search volume, CPR.
  */
 export function parseKeywords(text: string): Keyword[] {
@@ -47,12 +51,14 @@ export function parseKeywords(text: string): Keyword[] {
   const phraseAt = column(PHRASE_COLUMNS, 0);
   const volumeAt = column(["searchvolume", "volume", "searchqueryvolume"], 1);
   const cprAt = column(["cpr", "cerebroproductrank", "cpr8daygiveaways"], 2);
+  const fromSqp = header.includes("searchquery");
   const seen = new Set<string>();
   return rows.slice(headerAt + 1).flatMap(row => {
     const phrase = (row[phraseAt] ?? "").trim().replace(/\s+/g, " ");
     if (!phrase || seen.has(key(phrase))) return [];
     seen.add(key(phrase));
-    return [{ phrase, volume: number(row[volumeAt]), cpr: number(row[cprAt]) }];
+    const volume = number(row[volumeAt]);
+    return [fromSqp ? { phrase, volume: null, cpr: null, ...(volume == null ? {} : { sqpVolume: volume }) } : { phrase, volume, cpr: number(row[cprAt]) }];
   });
 }
 
@@ -77,12 +83,18 @@ export function keywordsFromBulk(ads: AuditAd[]): Keyword[] {
 
 /**
  * Adds new keywords to the pending list, skipping any phrase already in one of the three lists.
- * A keyword already listed without ad results takes them from the incoming file, so a bulk file can be re-uploaded.
+ * A keyword already listed takes the numbers it is missing from the incoming file (H10 volume and CPR, SQP volume,
+ * ad results), so the three kinds of report build up one row per keyword. Numbers it already has are kept.
  */
 export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLists {
   const known = new Set([...lists.pending, ...lists.bank, ...lists.removed].map(keyword => key(keyword.phrase)));
-  const adsFor = new Map(incoming.flatMap(keyword => keyword.ads ? [[key(keyword.phrase), keyword.ads] as const] : []));
-  const filled = (list: Keyword[]) => adsFor.size ? list.map(keyword => !keyword.ads && adsFor.has(key(keyword.phrase)) ? { ...keyword, ads: adsFor.get(key(keyword.phrase)) } : keyword) : list;
+  const arriving = new Map(incoming.map(keyword => [key(keyword.phrase), keyword]));
+  const filled = (list: Keyword[]) => list.map(keyword => {
+    const more = arriving.get(key(keyword.phrase));
+    if (!more) return keyword;
+    const sqpVolume = keyword.sqpVolume ?? more.sqpVolume, ads = keyword.ads ?? more.ads;
+    return { phrase: keyword.phrase, volume: keyword.volume ?? more.volume, cpr: keyword.cpr ?? more.cpr, ...(sqpVolume == null ? {} : { sqpVolume }), ...(ads ? { ads } : {}) };
+  });
   return { pending: [...filled(lists.pending), ...incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase)))], bank: filled(lists.bank), removed: filled(lists.removed) };
 }
 
@@ -110,8 +122,8 @@ export function keywordsToCsv(keywords: Keyword[]) {
   // Ad columns are added only when the list has bulk-file keywords.
   const withAds = keywords.some(keyword => keyword.ads);
   const adCells = (ads?: KeywordAds) => ads ? [ads.impressions, ads.clicks, ads.spend, ads.sales, ads.orders, keywordAcos(ads)?.toFixed(2) ?? null] : [null, null, null, null, null, null];
-  return [`Keyword Phrase,Search Volume,CPR${withAds ? ",Impressions,Clicks,Spend,Sales,Orders,ACOS %" : ""}`,
-    ...keywords.map(keyword => [keyword.phrase, keyword.volume, keyword.cpr, ...(withAds ? adCells(keyword.ads) : [])].map(cell).join(","))].join("\r\n");
+  return [`Keyword Phrase,H10 SV,SQP SV,CPR${withAds ? ",Impressions,Clicks,Spend,Sales,Orders,ACOS %" : ""}`,
+    ...keywords.map(keyword => [keyword.phrase, keyword.volume, keyword.sqpVolume ?? null, keyword.cpr, ...(withAds ? adCells(keyword.ads) : [])].map(cell).join(","))].join("\r\n");
 }
 
 function savedAds(value: unknown): KeywordAds | null {
@@ -123,7 +135,7 @@ function savedAds(value: unknown): KeywordAds | null {
 export function parseSavedKeywordLists(raw: string | null): KeywordLists {
   try {
     const value = JSON.parse(raw || "null");
-    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}) }] : []) : [];
+    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(typeof item.sqpVolume === "number" ? { sqpVolume: item.sqpVolume } : {}), ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}) }] : []) : [];
     return value?.version === 1 ? { pending: list(value.pending), bank: list(value.bank), removed: list(value.removed) } : EMPTY_KEYWORD_LISTS;
   } catch { return EMPTY_KEYWORD_LISTS; }
 }
