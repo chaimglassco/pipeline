@@ -105,3 +105,14 @@ it("keeps the lists and the highlighted upload button after a reload", async () 
   fireEvent.change(box, { target: { value: "zinc" } }); fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).filter).toEqual({ mustHave: ["lead"], exclude: ["kit", "zinc"], match: "any" }));
 });
+
+it("lists nothing when no keyword qualifies for the filter words", async () => {
+  window.localStorage.setItem("glassco.keywordResearch.v1", JSON.stringify({ version: 1, sources: ["h10"], filter: { mustHave: ["lead came", "hobby", "plier"], exclude: [], match: "all" }, pending: [{ phrase: "tools", volume: 185093, cpr: 246 }, { phrase: "pliers", volume: 44010, cpr: 91 }], bank: [], removed: [] }));
+  render(<KeywordResearchWorkspace />);
+  expect(await screen.findByText("No keywords match the filter words.")).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Keep/ })).toHaveTextContent("Keep 0");
+  // Switching to OR lets "pliers" qualify through "plier".
+  fireEvent.click(screen.getByRole("radio", { name: "OR: any word" }));
+  expect(screen.getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["pliers"]);
+});
