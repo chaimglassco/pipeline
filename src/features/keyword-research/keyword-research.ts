@@ -6,7 +6,9 @@ export type KeywordAds = { impressions: number; clicks: number; spend: number; s
  * `volume` is Helium 10's search volume (a monthly estimate); `sqpVolume` is Brand Analytics' search query volume
  * (a count for the report's week). They are different scales, so they are kept and shown apart.
  */
-export type Keyword = { phrase: string; volume: number | null; cpr: number | null; sqpVolume?: number; ads?: KeywordAds };
+export type KeywordSource = "h10" | "sqp" | "bulk";
+/** `from` lists the reports a keyword was found in, so one report can be cleared without touching the others. */
+export type Keyword = { phrase: string; volume: number | null; cpr: number | null; sqpVolume?: number; ads?: KeywordAds; from?: KeywordSource[] };
 /** ACOS as a percentage, or null when there are no sales to divide by. */
 export const keywordAcos = (ads: KeywordAds) => ads.sales > 0 ? ads.spend / ads.sales * 100 : null;
 export type KeywordTag = "KEEP" | "EXCLUDE" | "";
@@ -81,21 +83,45 @@ export function keywordsFromBulk(ads: AuditAd[]): Keyword[] {
   return [...totals].sort((a, b) => b[1].clicks - a[1].clicks).map(([phrase, sum]) => ({ phrase, volume: null, cpr: null, ads: { ...sum, spend: cents(sum.spend), sales: cents(sum.sales) } }));
 }
 
+/** The reports a keyword came from. Keywords saved before reports were tracked are judged by the numbers they carry. */
+function sourcesOf(keyword: Keyword): KeywordSource[] {
+  if (keyword.from?.length) return keyword.from;
+  const guessed: KeywordSource[] = [...(keyword.ads ? ["bulk" as const] : []), ...(keyword.sqpVolume != null ? ["sqp" as const] : []), ...(keyword.volume != null || keyword.cpr != null ? ["h10" as const] : [])];
+  return guessed.length ? guessed : ["h10"]; // a Helium 10 row can have neither number ("-")
+}
+
 /**
  * Adds new keywords to the pending list, skipping any phrase already in one of the three lists.
  * A keyword already listed takes the numbers it is missing from the incoming file (H10 volume and CPR, SQP volume,
  * ad results), so the three kinds of report build up one row per keyword. Numbers it already has are kept.
+ * `source` records which report the keywords came from.
  */
-export function addKeywords(lists: KeywordLists, incoming: Keyword[]): KeywordLists {
+export function addKeywords(lists: KeywordLists, incoming: Keyword[], source?: KeywordSource): KeywordLists {
   const known = new Set([...lists.pending, ...lists.bank, ...lists.removed].map(keyword => key(keyword.phrase)));
   const arriving = new Map(incoming.map(keyword => [key(keyword.phrase), keyword]));
+  const from = (keyword: Keyword) => source ? { from: [...new Set([...sourcesOf(keyword), source])] } : keyword.from ? { from: keyword.from } : {};
   const filled = (list: Keyword[]) => list.map(keyword => {
     const more = arriving.get(key(keyword.phrase));
     if (!more) return keyword;
     const sqpVolume = keyword.sqpVolume ?? more.sqpVolume, ads = keyword.ads ?? more.ads;
-    return { phrase: keyword.phrase, volume: keyword.volume ?? more.volume, cpr: keyword.cpr ?? more.cpr, ...(sqpVolume == null ? {} : { sqpVolume }), ...(ads ? { ads } : {}) };
+    return { phrase: keyword.phrase, volume: keyword.volume ?? more.volume, cpr: keyword.cpr ?? more.cpr, ...(sqpVolume == null ? {} : { sqpVolume }), ...(ads ? { ads } : {}), ...from(keyword) };
   });
-  return { pending: [...filled(lists.pending), ...incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase)))], bank: filled(lists.bank), removed: filled(lists.removed) };
+  const added = incoming.filter(keyword => !known.has(key(keyword.phrase)) && known.add(key(keyword.phrase))).map(keyword => source ? { ...keyword, from: [source] } : keyword);
+  return { pending: [...filled(lists.pending), ...added], bank: filled(lists.bank), removed: filled(lists.removed) };
+}
+
+/**
+ * Clears one report from all three lists: its numbers are removed from every keyword, and keywords that came
+ * only from that report are deleted. Keywords also found in another report stay, with the other report's numbers.
+ */
+export function clearSource(lists: KeywordLists, source: KeywordSource): KeywordLists {
+  const strip = (keyword: Keyword): Keyword[] => {
+    const from = sourcesOf(keyword).filter(item => item !== source);
+    if (!from.length) return [];
+    const h10 = source === "h10";
+    return [{ phrase: keyword.phrase, volume: h10 ? null : keyword.volume, cpr: h10 ? null : keyword.cpr, ...(source !== "sqp" && keyword.sqpVolume != null ? { sqpVolume: keyword.sqpVolume } : {}), ...(source !== "bulk" && keyword.ads ? { ads: keyword.ads } : {}), from }];
+  };
+  return { pending: lists.pending.flatMap(strip), bank: lists.bank.flatMap(strip), removed: lists.removed.flatMap(strip) };
 }
 
 /** Moves every pending keyword with this tag to its pile: KEEP to the bank, EXCLUDE to removed. */
@@ -135,7 +161,7 @@ function savedAds(value: unknown): KeywordAds | null {
 export function parseSavedKeywordLists(raw: string | null): KeywordLists {
   try {
     const value = JSON.parse(raw || "null");
-    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(typeof item.sqpVolume === "number" ? { sqpVolume: item.sqpVolume } : {}), ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}) }] : []) : [];
+    const list = (items: unknown): Keyword[] => Array.isArray(items) ? items.flatMap(item => typeof item?.phrase === "string" && item.phrase ? [{ phrase: item.phrase, volume: typeof item.volume === "number" ? item.volume : null, cpr: typeof item.cpr === "number" ? item.cpr : null, ...(typeof item.sqpVolume === "number" ? { sqpVolume: item.sqpVolume } : {}), ...(savedAds(item.ads) ? { ads: savedAds(item.ads)! } : {}), ...(Array.isArray(item.from) ? { from: item.from.filter((source: unknown): source is KeywordSource => source === "h10" || source === "sqp" || source === "bulk") } : {}) }] : []) : [];
     return value?.version === 1 ? { pending: list(value.pending), bank: list(value.bank), removed: list(value.removed) } : EMPTY_KEYWORD_LISTS;
   } catch { return EMPTY_KEYWORD_LISTS; }
 }

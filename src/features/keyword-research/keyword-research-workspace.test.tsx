@@ -103,6 +103,15 @@ it("keeps the lists and the highlighted upload button after a reload", async () 
   expect(screen.getByRole("radio", { name: "OR: any word" })).toBeChecked();
   const box = screen.getByLabelText("Exclude word");
   fireEvent.change(box, { target: { value: "zinc" } }); fireEvent.keyDown(box, { key: "Enter" });
+  // The x on a loaded report button clears that report: STR-only keywords go, the H10 keyword in the bank stays.
+  expect(screen.queryByRole("button", { name: "Clear the H10 report" })).toBeNull();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Clear the STR report" }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("1 keywords found only in it"));
+  confirm.mockRestore();
+  expect(screen.getByRole("tab", { name: /Keyword Source/ })).toHaveTextContent("0");
+  expect(screen.getByRole("tab", { name: /Relevant Keywords/ })).toHaveTextContent("1");
+  expect(screen.getByRole("button", { name: "STR" })).not.toHaveAttribute("data-loaded");
   await waitFor(() => expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).filter).toEqual({ mustHave: ["lead"], exclude: ["kit", "zinc"], match: "any" }));
 });
 

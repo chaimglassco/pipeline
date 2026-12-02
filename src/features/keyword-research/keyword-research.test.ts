@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditAd } from "@/features/dashboard/domain/ppc-audit";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnKeyword, tagKeyword } from "./keyword-research";
+import { addKeywords, clearSource, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnKeyword, tagKeyword } from "./keyword-research";
 
 describe("keyword tagging", () => {
   it("keeps keywords with every must-contain word and lets an exclude word win", () => {
@@ -87,6 +87,24 @@ describe("sorting keywords into piles", () => {
     const again = returnAll(moveTagged(lists, ["lead"], [], "KEEP"), "bank");
     expect(again.bank).toEqual([]);
     expect(again.pending.map(k => k.phrase)).toEqual(["lead came", "lead came kit", "zinc came"]);
+  });
+
+  it("clears one report: its numbers go, and keywords only that report had are deleted", () => {
+    const h10 = parseKeywords("Keyword Phrase,Search Volume,CPR\nglass cutter,20646,60\nlead came,519,9\nodd one,-,-");
+    const sqp = parseKeywords('"Search Query","Search Query Volume"\n"glass cutter","8178"\n"horseshoe nails","436"');
+    const all = addKeywords(addKeywords(EMPTY_KEYWORD_LISTS, h10, "h10"), sqp, "sqp");
+    expect(all.pending.map(k => [k.phrase, k.from])).toEqual([["glass cutter", ["h10", "sqp"]], ["lead came", ["h10"]], ["odd one", ["h10"]], ["horseshoe nails", ["sqp"]]]);
+    const moved = moveTagged(all, ["glass"], [], "KEEP"); // the shared keyword sits in the bank
+    const noSqp = clearSource(moved, "sqp");
+    expect(noSqp.pending.map(k => k.phrase)).toEqual(["lead came", "odd one"]);
+    expect(noSqp.bank).toEqual([{ phrase: "glass cutter", volume: 20646, cpr: 60, from: ["h10"] }]);
+    const noH10 = clearSource(moved, "h10");
+    expect(noH10.pending.map(k => k.phrase)).toEqual(["horseshoe nails"]);
+    expect(noH10.bank).toEqual([{ phrase: "glass cutter", volume: null, cpr: null, sqpVolume: 8178, from: ["sqp"] }]);
+    // Keywords saved before reports were tracked are judged by the numbers they carry.
+    const legacy = { pending: [{ phrase: "a", volume: 5, cpr: null }, { phrase: "b", volume: null, cpr: null, sqpVolume: 3 }], bank: [], removed: [] };
+    expect(clearSource(legacy, "sqp").pending.map(k => k.phrase)).toEqual(["a"]);
+    expect(parseSavedKeywordLists(JSON.stringify({ version: 1, ...all })).pending[0].from).toEqual(["h10", "sqp"]);
   });
 
   it("exports safe CSV and restores saved lists", () => {

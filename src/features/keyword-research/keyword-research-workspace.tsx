@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { importAuditReport } from "@/features/dashboard/data/audit-import-client";
-import { addKeywords, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnKeyword, tagKeyword, type Keyword, type KeywordLists, type KeywordMatch, type KeywordTag } from "./keyword-research";
+import { addKeywords, clearSource, EMPTY_KEYWORD_LISTS, keywordAcos, keywordsFromBulk, keywordsToCsv, moveTagged, parseKeywords, parseSavedKeywordLists, returnAll, returnKeyword, tagKeyword, type Keyword, type KeywordLists, type KeywordMatch, type KeywordSource, type KeywordTag } from "./keyword-research";
 import s from "./keyword-research.module.css";
 import { loadKeywordState, saveKeywordState } from "./keyword-storage";
 
@@ -10,7 +10,8 @@ const SHOWN = 500;
 const count = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 type Tab = "pending" | "bank" | "removed";
-type Source = "h10" | "sqp" | "bulk";
+type Source = KeywordSource;
+const SOURCE_NAMES: Record<Source, string> = { h10: "H10", sqp: "SQP", bulk: "STR" };
 const TAG_ORDER: Record<KeywordTag, number> = { KEEP: 0, EXCLUDE: 1, "": 2 };
 const TAB_LABELS: Record<Tab, string> = { pending: "Keyword Source", bank: "Relevant Keywords", removed: "Removed Keywords" };
 
@@ -77,9 +78,19 @@ export function KeywordResearchWorkspace() {
 
   const save = (next: KeywordLists, nextSources: Source[] = sources) => { setLists(next); setSources(nextSources); };
 
+  // Clears one report everywhere: its numbers, and the keywords no other report has.
+  const clearReport = (kind: Source) => {
+    const next = clearSource(lists, kind);
+    const total = (value: KeywordLists) => value.pending.length + value.bank.length + value.removed.length;
+    const gone = total(lists) - total(next);
+    if (!window.confirm(`Clear the ${SOURCE_NAMES[kind]} report? Its numbers are removed, and ${count.format(gone)} keywords found only in it are deleted from all three lists. This cannot be undone.`)) return;
+    save(next, sources.filter(item => item !== kind));
+    setNotice({ text: `Cleared the ${SOURCE_NAMES[kind]} report: ${count.format(gone)} keywords deleted.` });
+  };
+
   const addList = (incoming: Keyword[], source: string, kind: Source) => {
     if (!incoming.length) { setNotice({ text: `No keywords found in ${source}.`, error: true }); return false; }
-    const next = addKeywords(lists, incoming);
+    const next = addKeywords(lists, incoming, kind);
     const added = next.pending.length - lists.pending.length;
     save(next, sources.includes(kind) ? sources : [...sources, kind]);
     setNotice({ text: `Added ${count.format(added)} keywords from ${source}.${incoming.length > added ? ` ${count.format(incoming.length - added)} were already in a list; any numbers they were missing were filled in.` : ""}` });
@@ -155,9 +166,9 @@ export function KeywordResearchWorkspace() {
           {(Object.keys(TAB_LABELS) as Tab[]).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>{TAB_LABELS[name]} <span>{count.format(lists[name].length)}</span></button>)}
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.button} data-loaded={sources.includes("h10") || undefined} disabled={reading} title="Upload a Helium 10 CSV" onClick={() => fileInput.current?.click()}>H10</button>
-          <button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} title="Upload a Brand Analytics search query report (CSV)" onClick={() => fileInput.current?.click()}>SQP</button>
-          <button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} title="Upload an Amazon Ads bulk file; its search term report is read" onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "STR"}</button>
+          <span className={s.report}><button type="button" className={s.button} data-loaded={sources.includes("h10") || undefined} disabled={reading} title="Upload a Helium 10 CSV" onClick={() => fileInput.current?.click()}>H10</button>{sources.includes("h10") ? <button type="button" className={s.reportClear} disabled={reading} aria-label="Clear the H10 report" title="Clear the H10 report" onClick={() => clearReport("h10")}>×</button> : null}</span>
+          <span className={s.report}><button type="button" className={s.button} data-loaded={sources.includes("sqp") || undefined} disabled={reading} title="Upload a Brand Analytics search query report (CSV)" onClick={() => fileInput.current?.click()}>SQP</button>{sources.includes("sqp") ? <button type="button" className={s.reportClear} disabled={reading} aria-label="Clear the SQP report" title="Clear the SQP report" onClick={() => clearReport("sqp")}>×</button> : null}</span>
+          <span className={s.report}><button type="button" className={s.button} data-loaded={sources.includes("bulk") || undefined} disabled={reading} title="Upload an Amazon Ads bulk file; its search term report is read" onClick={() => bulkInput.current?.click()}>{reading ? "Reading…" : "STR"}</button>{sources.includes("bulk") ? <button type="button" className={s.reportClear} disabled={reading} aria-label="Clear the STR report" title="Clear the STR report" onClick={() => clearReport("bulk")}>×</button> : null}</span>
           <button type="button" className={s.button} disabled={!lists.pending.length && !lists.bank.length && !lists.removed.length} onClick={() => {
             if (!window.confirm("Clear all three lists? Keyword Source, Relevant Keywords and Removed Keywords are deleted. This cannot be undone.")) return;
             save(EMPTY_KEYWORD_LISTS, []); setNotice({ text: "All lists cleared." });

@@ -65,3 +65,8 @@
 .amazon::before { content: "a"; color: #111; font: 700 14px/11px Arial, sans-serif; }
 .amazon:hover { border-color: #f90; background: #fff7e6; }
 .amazon:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }
+/* Small x on the corner of a loaded report button: clears that one report. */
+.report { position: relative; display: inline-flex; }
+.reportClear { position: absolute; top: -7px; right: -7px; display: grid; width: 18px; height: 18px; place-items: center; border: 1px solid #d4d4d8; border-radius: 50%; background: #fff; padding: 0; color: #3f3f46; font-size: 13px; line-height: 1; cursor: pointer; }
+.reportClear:hover:not(:disabled) { border-color: #dc2626; background: #dc2626; color: #fff; }
+.reportClear:focus-visible { outline: 2px solid #0759d4; outline-offset: 1px; }
