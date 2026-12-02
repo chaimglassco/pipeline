@@ -49,7 +49,7 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(keep()).toHaveTextContent("Keep 1");
   expect(remove()).toHaveTextContent("Remove 1");
   expect(within(screen.getByRole("row", { name: /lead came kit/ })).getByText("EXCLUDE")).toBeVisible();
-  expect(phrases()).toEqual(["lead came", "lead came kit", "zinc came"]); // matched keywords first: KEEP, EXCLUDE, then the rest
+  expect(phrases()).toEqual(["lead came", "lead came kit"]); // only tagged keywords are listed: KEEP, then EXCLUDE
 
   // Keep uses up the must-contain words; Remove uses up the exclude words.
   fireEvent.click(keep());

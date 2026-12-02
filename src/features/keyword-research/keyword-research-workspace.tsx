@@ -100,9 +100,10 @@ export function KeywordResearchWorkspace() {
     setNotice({ text: `Moved ${count.format(moved)} keywords to ${tag === "KEEP" ? "Relevant Keywords" : "Removed Keywords"}.` });
   };
 
+  const filtering = mustHave.length > 0 || exclude.length > 0;
   const rows = tab === "pending"
-    // Keywords the filter words match come first (KEEP, then EXCLUDE), each group by search volume, highest first.
-    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
+    // While filter words are entered, only the keywords they tag are listed (KEEP, then EXCLUDE); each group by search volume, highest first.
+    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => !filtering || row.tag).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
     : lists[tab].map(keyword => ({ ...keyword, tag: "" as KeywordTag }));
 
   // Columns follow the data: search volume and CPR for Helium 10 and search query reports, ad results for bulk files.
@@ -176,7 +177,7 @@ export function KeywordResearchWorkspace() {
           <button type="button" className={s.button} disabled={!lists[tab].length} onClick={download}>Download CSV</button>
         </div>
       </div>
-      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
+      {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match the filter words." : "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
           <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number>Search Volume</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
