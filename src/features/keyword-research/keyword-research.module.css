@@ -70,3 +70,8 @@
 .reportClear { position: absolute; top: -7px; right: -7px; display: grid; width: 18px; height: 18px; place-items: center; border: 1px solid #d4d4d8; border-radius: 50%; background: #fff; padding: 0; color: #3f3f46; font-size: 13px; line-height: 1; cursor: pointer; }
 .reportClear:hover:not(:disabled) { border-color: #dc2626; background: #dc2626; color: #fff; }
 .reportClear:focus-visible { outline: 2px solid #0759d4; outline-offset: 1px; }
+/* Sortable column header. */
+.sort { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.sort span { color: #a1a1aa; font-size: 10px; }
+.sort:hover span, .sort[data-active] span { color: #0759d4; }
+.sort:focus-visible { outline: 2px solid #0759d4; outline-offset: 2px; }

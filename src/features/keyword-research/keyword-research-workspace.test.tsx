@@ -21,6 +21,15 @@ it("uploads keywords, tags them from the filter words, moves them to the piles a
   expect(JSON.parse(window.localStorage.getItem("glassco.keywordResearch.v1")!).sources).toEqual(["h10"]);
   const phrases = () => within(screen.getByRole("table", { name: "Keyword Source" })).getAllByRole("rowheader").map(cell => cell.textContent);
   expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]); // highest search volume first
+  // A volume header sorts highest to lowest, then lowest to highest, then back to the default order.
+  const sortH10 = () => fireEvent.click(screen.getByRole("button", { name: /^Sort by H10 SV/ }));
+  sortH10();
+  expect(phrases()).toEqual(["lead came", "zinc came", "lead came kit"]);
+  expect(screen.getByRole("columnheader", { name: /H10 SV/ })).toHaveAttribute("aria-sort", "descending");
+  sortH10();
+  expect(phrases()).toEqual(["lead came kit", "zinc came", "lead came"]);
+  sortH10();
+  expect(screen.getByRole("columnheader", { name: /H10 SV/ })).toHaveAttribute("aria-sort", "none");
   const amazon = screen.getByRole("link", { name: "Search Amazon for lead came kit" });
   expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=lead%20came%20kit");
   expect(amazon).toHaveAttribute("target", "_blank");

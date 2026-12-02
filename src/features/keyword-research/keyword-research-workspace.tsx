@@ -45,6 +45,7 @@ export function KeywordResearchWorkspace() {
   const [tab, setTab] = useState<Tab>("pending");
   // Which kinds of file the current lists came from; their upload buttons are highlighted.
   const [sources, setSources] = useState<Source[]>([]);
+  const [sortBy, setSortBy] = useState<{ column: "volume" | "sqpVolume"; descending: boolean } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const bulkInput = useRef<HTMLInputElement>(null);
@@ -120,10 +121,26 @@ export function KeywordResearchWorkspace() {
   };
 
   const filtering = mustHave.length > 0 || exclude.length > 0;
+  // A clicked volume header sorts by that column (nulls last); on the source list tagged keywords still come first.
+  const byColumn = (a: Keyword, b: Keyword) => {
+    if (!sortBy) return 0;
+    const first = a[sortBy.column], second = b[sortBy.column];
+    if (first == null || second == null) return first == null ? second == null ? 0 : 1 : -1;
+    return sortBy.descending ? second - first : first - second;
+  };
   const rows = tab === "pending"
     // While filter words are entered, only the keywords they tag are listed (KEEP, then EXCLUDE); each group by search volume, highest first.
-    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => !filtering || row.tag).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || (b.volume ?? -1) - (a.volume ?? -1) || (b.sqpVolume ?? -1) - (a.sqpVolume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
-    : lists[tab].map(keyword => ({ ...keyword, tag: "" as KeywordTag }));
+    ? lists.pending.map((keyword, index) => ({ ...keyword, tag: tags[index] })).filter(row => !filtering || row.tag).sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag] || byColumn(a, b) || (b.volume ?? -1) - (a.volume ?? -1) || (b.sqpVolume ?? -1) - (a.sqpVolume ?? -1) || (b.ads?.clicks ?? -1) - (a.ads?.clicks ?? -1))
+    : lists[tab].map(keyword => ({ ...keyword, tag: "" as KeywordTag })).sort(byColumn);
+  // Header button: first click highest to lowest, second lowest to highest, third back to the default order.
+  const sortHeader = (column: "volume" | "sqpVolume", label: string, title: string) => {
+    const active = sortBy?.column === column ? sortBy : null;
+    return <th scope="col" data-number title={title} aria-sort={active ? active.descending ? "descending" : "ascending" : "none"}>
+      <button type="button" className={s.sort} data-active={active ? "true" : undefined} aria-label={`Sort by ${label}, ${active ? active.descending ? "now highest to lowest" : "now lowest to highest" : "not sorted"}`} onClick={() => setSortBy(!active ? { column, descending: true } : active.descending ? { column, descending: false } : null)}>
+        {label}<span aria-hidden="true">{active ? active.descending ? "▼" : "▲" : "↕"}</span>
+      </button>
+    </th>;
+  };
 
   // Columns follow the data: search volume and CPR for Helium 10 and search query reports, ad results for bulk files.
   const showAds = rows.some(row => row.ads);
@@ -198,7 +215,7 @@ export function KeywordResearchWorkspace() {
       </div>
       {!rows.length ? <p>{!loaded ? "Loading…" : tab === "pending" ? lists.pending.length ? "No keywords match the filter words." : "No keywords in Keyword Source. Upload a Helium 10 CSV (H10), a Brand Analytics search query report (SQP) or an Amazon Ads bulk file with search terms (STR). Lists are saved in this browser." : `${TAB_LABELS[tab]} is empty.`}</p> : <div className={s.tableWrap}>
         <table className={s.table} aria-label={TAB_LABELS[tab]}>
-          <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <><th scope="col" data-number title="Helium 10 search volume (monthly estimate)">H10 SV</th><th scope="col" data-number title="Brand Analytics search query volume (for the report's week)">SQP SV</th><th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
+          <thead><tr><th scope="col">Keyword Phrase</th>{showVolume ? <>{sortHeader("volume", "H10 SV", "Helium 10 search volume (monthly estimate)")}{sortHeader("sqpVolume", "SQP SV", "Brand Analytics search query volume (for the report's week)")}<th scope="col" data-number>CPR</th></> : null}{showAds ? <><th scope="col" data-number>Impressions</th><th scope="col" data-number>Clicks</th><th scope="col" data-number>Spend</th><th scope="col" data-number>Sales</th><th scope="col" data-number>Orders</th><th scope="col" data-number>ACOS</th></> : null}<th scope="col">{tab === "pending" ? "Tag" : "Undo"}</th></tr></thead>
           <tbody>{rows.slice(0, SHOWN).map(row => <tr key={row.phrase} data-tag={row.tag || undefined}>
             <th scope="row"><span className={s.phrase}>
               <a className={s.amazon} href={`https://www.amazon.com/s?k=${encodeURIComponent(row.phrase)}`} target="_blank" rel="noopener noreferrer" aria-label={`Search Amazon for ${row.phrase}`} title="Search on Amazon">
