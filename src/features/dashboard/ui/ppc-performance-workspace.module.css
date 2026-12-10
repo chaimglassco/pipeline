@@ -459,3 +459,76 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 .weeklyTable tbody tr.weeklyGroupHeader td { border-top: 0; border-bottom-color: #e9e9e7; background: #fff; padding-top: 16px; color: #9b9a97; font-size: 11px; font-weight: 500; letter-spacing: .04em; }
 .weeklySelectedColumn { background: rgba(55, 53, 47, .05) !important; }
 .weeklyTable tbody td.weeklySelectedColumn { font-weight: 600; }
+/* Metric names and group bands stand out from the week values. */
+.weeklyTable thead th:first-child, .weeklyTable tbody th { background: #f7f6f3; box-shadow: inset -1px 0 #d3d1cb; }
+.weeklyTable tbody th { font-weight: 600; }
+.weeklyTable tbody tr.weeklyGroupHeader td { background: #efeeeb; padding-top: 8px; color: #37352f; font-weight: 700; }
+/* Enter metrics, Refresh Data and the autosave note are hidden from the product header. */
+.saveArea { display: none; }
+/* Product header: analysis links with the ASIN and SKU on a row beneath them. */
+.headerLinks { display: flex; flex-direction: column; gap: 10px; margin-left: auto; min-width: 0; }
+.headerLinks .asinNavigation { margin-left: 0; }
+.workspaceHeader .headerIdentifiers { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.headerIdentifiers > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+/* The ASIN/SKU row shares the links' left and right edges: the wrapper is as wide as the links, and the row takes that width. */
+.headerLinks { justify-self: end; width: max-content; max-width: 100%; }
+.headerLinks .asinNavigation { justify-content: start; }
+.workspaceHeader .headerIdentifiers { width: 0; min-width: 100%; }
+@media (min-width: 1280px) { @container (max-width: 810px) { .headerLinks { grid-column: 2 / -1; grid-row: 2; justify-self: start; } } }
+/* Links are hidden on smaller screens, so the row sizes itself there. */
+@media (max-width: 1279px) { .headerLinks { justify-self: start; }.workspaceHeader .headerIdentifiers { width: auto; min-width: 0; padding-top: 0; border-top: 0; } }
+/* Links and ASIN/SKU sit near the budget instead of the far right. */
+@media (min-width: 1280px) { .headerLinks { justify-self: start; margin-left: 44px; max-width: calc(100% - 44px); } }
+@media (min-width: 1280px) { @container (max-width: 810px) { .headerLinks { margin-left: 0; max-width: 100%; } } }
+/* Soft shadow under the product header lifts it off the scrolling content. */
+.workspaceHeader { position: relative; z-index: 2; box-shadow: 0 1px 0 #e3e2de, 0 6px 14px -6px rgba(15, 15, 15, .14); }
+/* ASIN and SKU stay on one line; a SKU too long for the header is cut with an ellipsis (hover shows the full value). */
+.workspaceHeader .headerIdentifiers { width: auto; flex-wrap: nowrap; white-space: nowrap; }
+.headerIdentifiers > span:last-child { flex: 0 1 auto; }
+.headerIdentifiers > span { flex: none; }
+.headerIdentifiers a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Date header follows the page scroll: weekly-performance-table.tsx sets --head-shift to how far the table's top has scrolled out of view. */
+.weeklyTable thead th { position: relative; z-index: 2; transform: translateY(var(--head-shift, 0px)); background: #fff; box-shadow: inset 0 -1px #d3d1cb; }
+.weeklyTable thead th:not(:first-child):not(:last-child) { background: #fff; }
+.weeklyTable thead th:first-child { position: sticky; z-index: 3; background: #f7f6f3; box-shadow: inset -1px 0 #d3d1cb, inset 0 -1px #d3d1cb; }
+.weeklyTable thead th.weeklySelectedColumn { background: #f3f3f2 !important; }
+/* The scrollbar floats with the header; its white bottom edge covers rows passing between the two. */
+.weeklyTableTopScroll { position: sticky; top: -24px; /* cancels the page area padding so no rows show above it */ z-index: 5; height: 20px; margin-bottom: 0; border-bottom: 4px solid #fff; }
+/* Goals and Action items open from header buttons; their cards stay in the page markup and show inside an overlay when opened. */
+.headerPopupButtons { display: grid; gap: 8px; align-content: center; justify-self: end; grid-column: -2; }
+.headerPopupButtons button { justify-content: flex-start; white-space: nowrap; }
+.headerPopupButtons button span { margin-left: auto; padding-left: 10px; color: var(--muted); font-weight: 500; }
+.planningStack { margin-bottom: -24px; }
+.planningGrid { display: block; }
+.planningPopupHidden { display: none; }
+.planningPopupBackdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(15, 15, 15, .4); }
+.planningPopupPanel { position: relative; width: min(680px, 100%); max-height: 100%; overflow-y: auto; border-radius: 10px; background: #fff; box-shadow: 0 16px 48px rgba(15, 15, 15, .22); }
+.planningPopupPanel > .card { border: 0; padding-top: 44px; }
+.planningPopupClose { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.planningPopupClose:hover { background: rgba(55, 53, 47, .08); color: #37352f; }
+@media (max-width: 1279px) { .headerPopupButtons { grid-column: auto; justify-self: start; grid-auto-flow: column; } }
+/* Slide panel instead of a centered popup: full height, slides in from the right edge of the workspace. */
+.planningPopupBackdrop { place-items: stretch end; padding: 0; background: rgba(15, 15, 15, .25); }
+.planningPopupPanel { width: min(520px, 100%); height: 100%; border-radius: 0; box-shadow: -8px 0 24px rgba(15, 15, 15, .16); animation: planningSlideIn 180ms ease-out; }
+@keyframes planningSlideIn { from { transform: translateX(100%); } }
+/* Goal history inside the Goals slide panel. */
+.goalHistorySection { padding: 0 24px 24px; }
+.goalHistorySection h4 { margin: 0; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.goalHistorySection > p { margin: 2px 0 10px; color: var(--muted); font-size: 12px; }
+.goalHistorySection > div { max-height: none; padding: 0; overflow: visible; }
+/* Summary slide panel: wide enough for the previous and current week side by side. */
+.planningPopupWide { width: min(980px, 100%); padding: 48px 24px 24px; }
+.headerPopupButtons { gap: 6px; }
+.headerPopupButtons button { min-height: 28px; padding: 4px 10px; }
+/* Links block sits centered between the budget and the buttons, so the gap is equal on both sides. */
+@media (min-width: 1280px) { .headerLinks { justify-self: center; margin-left: 0; max-width: 100%; } }
+@media (min-width: 1280px) { @container (max-width: 810px) { .headerLinks { justify-self: start; } } }
+.goalHistorySection h4 + p + div + h4 { margin-top: 20px; }
+.goalChangeList { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.goalChangeList li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+.goalChangeList li strong { color: #37352f; font-weight: 600; }
+.goalChangeList li span { color: #37352f; }
+/* A long SKU makes the block fill its column; the link columns and the ASIN/SKU row then sit centered in it instead of hugging the left. */
+@media (min-width: 1280px) { .headerLinks { align-items: center; } .headerLinks .asinNavigation { width: auto; } .workspaceHeader .headerIdentifiers { justify-content: center; } }
+/* Centered row must not grow past its block: a long SKU is cut with an ellipsis instead of running over the budget and buttons. */
+@media (min-width: 1280px) { .workspaceHeader .headerIdentifiers { max-width: 100%; min-width: 0; } }

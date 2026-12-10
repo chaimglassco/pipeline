@@ -70,6 +70,21 @@ describe("PPC dashboard state", () => {
     } } })).reports["legacy-product:2026-08-26"].budgetHistory).toEqual([]);
   });
 
+  it("keeps valid goal change log entries and drops malformed ones", () => {
+    const parsed = parsePpcDashboardStore(JSON.stringify({ version: 1, reports: { report: {
+      ...createWeeklyPpcReport("product-1", "2026-08-26"),
+      goalChanges: [
+        { id: "edit", changedAt: "2026-09-08T01:00:00.000Z", goal: "ACOS", kind: "target", from: "30%", to: "25%" },
+        { id: "gone", changedAt: "2026-09-09T01:00:00.000Z", goal: "PPC Sales", kind: "removed", from: "$500", to: "" },
+        { id: "bad-date", changedAt: "not-a-date", goal: "ACOS", kind: "target", from: "1", to: "2" },
+        { id: "bad-kind", changedAt: "2026-09-08T01:00:00.000Z", goal: "ACOS", kind: "renamed", from: "1", to: "2" },
+      ],
+    } } }));
+
+    expect(parsed.reports["product-1:2026-08-26"].goalChanges?.map(change => change.id)).toEqual(["edit", "gone"]);
+    expect(createWeeklyPpcReport("product-1", "2026-08-26").goalChanges).toBeUndefined();
+  });
+
   it("finds the most recent earlier budget across weeks without saved reports", () => {
     const reports = {
       "product-1:2026-08-05": { ...createWeeklyPpcReport("product-1", "2026-08-05"), weeklyBudget: 500 },

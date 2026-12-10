@@ -11,6 +11,8 @@ export type WeeklyGoal = { id: string; title: string; target: string; actual: st
 export type GoalHistoryEntry = WeeklyGoal & { status: GoalOutcome; resolvedAt: string; dataState?: GoalDataState };
 export type ActionItem = { id: string; title: string; priority: "High" | "Medium" | "Low"; dueDate: string; done: boolean };
 export type BudgetChange = { id: string; changedAt: string; from: number; to: number };
+// One edit to a goal: a changed target (from → to) or a removed goal (from = its last target, to = "").
+export type GoalChange = { id: string; changedAt: string; goal: string; kind: "target" | "removed"; from: string; to: string };
 export type SummaryTopic = { id: string; title: string; body: string };
 export type WeeklyPpcReport = {
   productId: string; weekStart: string; status: ReportStatus; weeklyBudget: number; dailyBudget: number;
@@ -21,6 +23,7 @@ export type WeeklyPpcReport = {
   goals: WeeklyGoal[]; goalHistory: GoalHistoryEntry[]; previousWeekResult: string; notes: string; actions: ActionItem[]; updatedAt: string | null;
   summaryTopics?: SummaryTopic[];
   deletedGoalIds?: string[];
+  goalChanges?: GoalChange[];
   manualPerformance?: { version: 1; asin: string; metrics: WeeklyPerformanceSourceMetrics; dataState: GoalDataState; updatedAt: string };
 };
 export type WeeklyPerformanceSourceMetrics = {
@@ -257,6 +260,14 @@ function isUntouchedLegacyDefaultAction(action: ActionItem) {
     && !action.done;
 }
 
+function normalizeGoalChange(value: unknown, index: number): GoalChange | null {
+  if (!isRecord(value)) return null;
+  const changedAt = typeof value.changedAt === "string" ? value.changedAt : "";
+  const kind = value.kind === "removed" ? "removed" : value.kind === "target" ? "target" : null;
+  if (!kind || !changedAt || Number.isNaN(new Date(changedAt).getTime())) return null;
+  return { id: String(value.id ?? `goal-change-${index}`).slice(0, 100), changedAt: new Date(changedAt).toISOString(), goal: String(value.goal ?? "").slice(0, 200), kind, from: String(value.from ?? "").slice(0, 100), to: String(value.to ?? "").slice(0, 100) };
+}
+
 function normalizeBudgetChange(value: unknown, index: number): BudgetChange | null {
   if (!isRecord(value)) return null;
   const changedAt = typeof value.changedAt === "string" ? value.changedAt : "";
@@ -301,6 +312,9 @@ function normalizeReport(value: unknown): WeeklyPpcReport | null {
   const actions = Array.isArray(value.actions)
     ? value.actions.map(normalizeAction).filter((action): action is ActionItem => Boolean(action)).filter(action => !isUntouchedLegacyDefaultAction(action))
     : [];
+  const goalChanges = Array.isArray(value.goalChanges)
+    ? value.goalChanges.map(normalizeGoalChange).filter((change): change is GoalChange => Boolean(change)).slice(0, 100)
+    : [];
   const budgetHistory = Array.isArray(value.budgetHistory)
     ? value.budgetHistory.map(normalizeBudgetChange).filter((change): change is BudgetChange => Boolean(change)).slice(0, 100)
     : [];
@@ -327,6 +341,7 @@ function normalizeReport(value: unknown): WeeklyPpcReport | null {
     ...(totalUnits == null ? {} : { totalUnits }),
     ...(summaryTopics == null ? {} : { summaryTopics }),
     ...(deletedGoalIds.length ? { deletedGoalIds } : {}),
+    ...(goalChanges.length ? { goalChanges } : {}),
     ...(manualPerformance ? { manualPerformance } : {}),
     targetAcos: finiteNumber(value.targetAcos), acos: finiteNumber(value.acos), tacos: finiteNumber(value.tacos),
     goals: Array.isArray(value.goals) ? goals : [], goalHistory, previousWeekResult: String(value.previousWeekResult ?? ""), notes: summaryTopics == null ? String(value.notes ?? "") : summaryTopicsNotes(summaryTopics),

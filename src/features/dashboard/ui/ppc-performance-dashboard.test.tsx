@@ -39,7 +39,7 @@ describe("PpcPerformanceDashboard", () => {
     fireEvent.click(screen.getByRole("button",{name:"Hide reporting periods"}));
     expect(screen.getByRole("button",{name:"Show reporting periods"})).toHaveAttribute("aria-expanded","false");
     expect(screen.queryByRole("button",{name:"October 14 to October 20 reporting period"})).not.toBeInTheDocument();
-    expect(screen.getByRole("heading",{name:"Weekly PPC Performance"})).toBeVisible();
+    expect(screen.getByRole("heading",{name:"Six-Week Metrics"})).toBeVisible();
     fireEvent.click(screen.getByRole("button",{name:"Show reporting periods"}));
     expect(screen.getByRole("button",{name:"October 14 to October 20 reporting period"})).toHaveAttribute("aria-pressed","true");
     expect(screen.getByRole("button",{name:"Hide reporting periods"})).toHaveAttribute("aria-expanded","true");
@@ -177,8 +177,6 @@ describe("PpcPerformanceDashboard", () => {
       return { ok: true, status: 200, json: async () => ({ products: [{ id: "product-1", name: "Glass Cleaner", asin: "B012345678", sku: "GC-01", stageId: "launch", status: "Active" }] }) } as Response;
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
-    const performanceCard = await screen.findByRole("region", { name: "Weekly PPC Performance" });
-    expect(await within(performanceCard).findByText(missingClicksWarning)).toBeVisible();
     expect(within(screen.getByRole("region", { name: "Six-Week Metrics" })).getByRole("table", { name: "Six-week performance" })).toBeVisible();
   }, 15_000);
   it("loads a Pipeline product and automatically saves the selected weekly report", async () => {
@@ -448,21 +446,16 @@ describe("PpcPerformanceDashboard", () => {
   it("shows the six-week table alongside goals, budget, summaries, and actions", async () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
-    const performanceCard = screen.getByRole("region", { name: "Weekly PPC Performance" });
     const table = within(screen.getByRole("region", { name: "Six-Week Metrics" })).getByRole("table", { name: "Six-week performance" });
     expect(within(table).getAllByRole("rowheader").map(row => row.textContent)).toEqual([
       "Total Sales", "Total Orders", "Total Units", "Spend", "PPC Sales", "Organic Sales", "PPC Orders", "Organic Orders", "ACOS", "TACOS", "Impressions", "Clicks", "CPC",
     ]);
-    expect(within(performanceCard).queryByRole("textbox", { name: "Target ACOS" })).not.toBeInTheDocument();
     const goalsCard = screen.getByRole("region", { name: "Weekly Goals" });
     const budgetCard = screen.getByRole("region", { name: "Budget Utilization" });
     const actionCard = screen.getByRole("region", { name: "Action Items" });
     expect(goalsCard.parentElement).toBe(actionCard.parentElement);
     expect(budgetCard.parentElement?.tagName).toBe("HEADER");
     expect(screen.getAllByRole("region", { name: "Budget Utilization" })).toHaveLength(1);
-    expect(performanceCard.compareDocumentPosition(goalsCard) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    expect(performanceCard.compareDocumentPosition(budgetCard) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    expect(performanceCard.compareDocumentPosition(actionCard) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     const goalHistory = within(goalsCard).getByRole("button", { name: "Goal History" });
     const addGoal = within(goalsCard).getByRole("button", { name: "Add Goal" });
     expect(addGoal).toBeVisible();

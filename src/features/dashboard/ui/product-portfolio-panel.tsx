@@ -8,7 +8,7 @@ import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { MAX_DASHBOARD_PRODUCT_IMAGE_BYTES, type DashboardTag, type ManagedDashboardProduct } from "../domain/ppc-dashboard-catalog";
 import styles from "./product-portfolio-panel.module.css";
 
-function CopyIdentifierButton({ value, kind }: { value: string; kind: "ASIN" | "SKU" }) {
+export function CopyIdentifierButton({ value, kind }: { value: string; kind: "ASIN" | "SKU" }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const resetTimer = useRef<number | null>(null);
   useEffect(() => () => { if (resetTimer.current != null) window.clearTimeout(resetTimer.current); }, []);
@@ -278,10 +278,6 @@ export function ProductPortfolioPanel({ products, tags, loading, error, selected
             <span className={styles.productImage}>{product.imageDataUrl ? <Image src={product.imageDataUrl} alt={`${product.name} product`} width={44} height={44} unoptimized /> : <Package aria-hidden="true" />}</span>
             <span className={styles.productCopy}>{tag ? <em><Tag aria-hidden="true" />{tag.name}</em> : null}<span className={styles.productTitle}><i aria-hidden="true" /><strong role="heading" aria-level={2}>{product.name}</strong></span></span>
           </button>
-          <div className={styles.productIdentifiers}>
-            <span>ASIN: {product.asin ? <><a href={`https://www.amazon.com/dp/${encodeURIComponent(product.asin)}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${selected ? "selected product" : product.name} ASIN ${product.asin} on Amazon`}>{product.asin}</a><CopyIdentifierButton key={product.asin} value={product.asin} kind="ASIN" /></> : "N/A"}</span>
-            <span>SKU: {product.sku ? <><a href={`https://sellercentral.amazon.com/myinventory/inventory?searchField=sku&searchTerm=${encodeURIComponent(product.sku)}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${selected ? "selected product" : product.name} SKU ${product.sku} in Seller Central`}>{product.sku}</a><CopyIdentifierButton key={product.sku} value={product.sku} kind="SKU" /></> : "N/A"}</span>
-          </div>
           {editMode ? <div className={styles.cardActions}><button type="button" aria-label={`Edit ${product.name}`} title="Edit product" onClick={() => openEditProduct(product)}><Pencil aria-hidden="true" /></button><button type="button" aria-label={`Delete ${product.name}`} title="Delete product" onClick={() => setDeleteCandidate(product)}><Trash2 aria-hidden="true" /></button>
             <button type="button" draggable className={styles.dragHandle} aria-label={`Reorder ${product.name}`} title="Drag to reorder, or use Up and Down arrow keys"
               onDragStart={event => { setDraggedId(product.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", product.id); }}

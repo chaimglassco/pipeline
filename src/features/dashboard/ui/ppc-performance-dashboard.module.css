@@ -31,3 +31,6 @@
 .viewTabs button>span{border:0;background:transparent;padding:0;min-width:0;color:#9b9a97;font:400 12px inherit}
 .viewTabs .activeViewTab{border-bottom-color:#37352f;color:#37352f;font-weight:600}
 @media(max-width:760px){.viewTabs{gap:0}}
+/* Tabs keep their width and scroll sideways when the bar is narrow, instead of overlapping. */
+.viewToolbar .viewTabs{overflow-x:auto;scrollbar-width:none}.viewToolbar .viewTabs button{flex:none;padding:0;white-space:nowrap}
+@media(max-width:760px){.viewToolbar .viewTabs{gap:16px;padding:0 12px}}

@@ -782,3 +782,10 @@
 .selected .productCopy em svg { color: #787774; }
 .productIdentifiers { padding: 0 8px 8px 46px; gap: 1px; color: #787774; font: 11px/1.5 var(--font-workspace-mono), Consolas, monospace; }
 .cardActions button, .selected .cardActions button { border-color: #e9e9e7; background: #fff; color: #787774; }
+/* Tag badges stay out of the product list; the tag filter above still works. */
+.productCopy em { display: none; }
+/* ASIN and SKU show as labelled links on one row; the value appears on hover (title). */
+.productIdentifiers { display: flex; gap: 14px; }
+.productIdentifiers a { text-decoration: underline dotted; text-underline-offset: 3px; }
+/* Soft edge shadow lifts the panel off the one beside it. */
+.panel { box-shadow: 1px 0 0 #e3e2de, 6px 0 14px -6px rgba(15, 15, 15, .14); }

@@ -25,7 +25,7 @@ import {
   PPC_DASHBOARD_CATALOG_STORAGE_KEY, createDashboardTagId, emptyDashboardCatalog, mergeDashboardProducts, orderDashboardProductsByTag,
   parseDashboardCatalogStore, reorderVisibleProducts, type DashboardCatalogProduct, type DashboardCatalogStore, type ManagedDashboardProduct,
 } from "../domain/ppc-dashboard-catalog";
-import { ProductPortfolioPanel, type ProductFormValue } from "./product-portfolio-panel";
+import { CopyIdentifierButton, ProductPortfolioPanel, type ProductFormValue } from "./product-portfolio-panel";
 import { CampaignWeeklyComparison } from "./campaign-weekly-comparison";
 import { UntargetedSalesOpportunities, type OpportunityPpcClickTotal } from "./untargeted-sales-opportunities";
 import { PerformanceOverviewDashboard } from "./performance-overview-dashboard";
@@ -118,8 +118,9 @@ function preciseCurrency(value: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value || 0);
 }
 
-function WeeklyGoalRow({ goal, report, dataState, onUpdate, onResolve, onRemove }: { goal: WeeklyGoal; report: WeeklyPpcReport; dataState: GoalDataState | null; onUpdate: (patch: Partial<WeeklyGoal>) => void; onResolve: (status: GoalOutcome) => void; onRemove: () => void }) {
+function WeeklyGoalRow({ goal, report, dataState, onUpdate, onTargetChanged, onResolve, onRemove }: { goal: WeeklyGoal; report: WeeklyPpcReport; dataState: GoalDataState | null; onUpdate: (patch: Partial<WeeklyGoal>) => void; onTargetChanged: (from: string) => void; onResolve: (status: GoalOutcome) => void; onRemove: () => void }) {
   const [targetEditing, setTargetEditing] = useState(false);
+  const targetAtFocus = useRef(goal.target);
   const isCustomGoal = goal.custom === true || (!goal.metric && goal.title !== "Choose goal");
   const label = goal.metric ? weeklyGoalLabel(goal.metric) : goal.title || "Choose goal";
   const actualState = goal.metric ? dataState : null;
@@ -144,45 +145,11 @@ function WeeklyGoalRow({ goal, report, dataState, onUpdate, onResolve, onRemove 
       {goal.metric === "organicOrders" ? <label>Measure<select aria-label="Organic Order measurement" value={weeklyGoalUnit(goal.metric, goal.unit)} onChange={event => onUpdate({ unit: event.target.value as "number" | "percentage", target: "", actual: "" })}><option value="number">Number</option><option value="percentage">Percentage</option></select></label> : null}
       {isCustomGoal ? <label className={ws.customGoalName}>Goal text<input aria-label="Custom goal text" value={goal.title === "Custom goal" ? "" : goal.title} placeholder="Write your goal…" onChange={event => onUpdate({ title: event.target.value || "Custom goal" })} /></label> : null}
     </div>
-    <div className={ws.goalProgress}><span><i style={{ width: `${goalProgress}%` }} /></span><div className={ws.goalInlineValues}><label><span>Target</span><input aria-label={`${label} target`} inputMode="decimal" value={targetEditing ? goal.target.replace(/[^0-9.-]/g, "") : formatWeeklyGoalTarget(goal)} placeholder="—" onFocus={() => setTargetEditing(true)} onBlur={() => setTargetEditing(false)} onChange={event => onUpdate({ target: event.target.value })} /></label><label><span>Actual</span><input aria-label={`${label} actual`} aria-readonly="true" readOnly value={actual} placeholder="—" /></label></div></div>
+    <div className={ws.goalProgress}><span><i style={{ width: `${goalProgress}%` }} /></span><div className={ws.goalInlineValues}><label><span>Target</span><input aria-label={`${label} target`} inputMode="decimal" value={targetEditing ? goal.target.replace(/[^0-9.-]/g, "") : formatWeeklyGoalTarget(goal)} placeholder="—" onFocus={() => { targetAtFocus.current = goal.target; setTargetEditing(true); }} onBlur={() => { setTargetEditing(false); if (goal.target !== targetAtFocus.current) onTargetChanged(targetAtFocus.current); }} onChange={event => onUpdate({ target: event.target.value })} /></label><label><span>Actual</span><input aria-label={`${label} actual`} aria-readonly="true" readOnly value={actual} placeholder="—" /></label></div></div>
     <div className={ws.goalFooter}><small className={`${ws.goalDataState} ${actualState === "Final" ? ws.goalActualFinal : actualState === "Partial" ? ws.goalActualPartial : ws.goalActualWaiting}`}>{actualState ?? (goal.metric ? "Waiting" : isCustomGoal ? "Manual goal" : "Select goal")}</small><div className={ws.goalOutcomeActions}><button type="button" aria-label={`Mark ${label} achieved`} title="Mark achieved" onClick={() => onResolve("Achieved")}><CheckCircle2 aria-hidden="true" /></button><button type="button" aria-label={`Mark ${label} missed`} title="Mark missed" onClick={() => onResolve("Missed")}><X aria-hidden="true" /></button><button type="button" aria-label={`Remove ${label}`} onClick={onRemove}><Trash2 aria-hidden="true" /></button></div></div>
   </div>;
 }
 
-const WEEK_METRIC_CARDS = [
-  { key: "totalSales", label: "Total Sales", kind: "currency" },
-  { key: "totalOrders", label: "Total Orders", kind: "number" },
-  { key: "spend", label: "Spend", kind: "currency" },
-  { key: "ppcSales", label: "PPC Sales", kind: "currency" },
-  { key: "organicSales", label: "Organic Sales", kind: "currency" },
-  { key: "ppcOrders", label: "PPC Orders", kind: "number" },
-  { key: "organicOrders", label: "Organic Orders", kind: "number" },
-  { key: "acos", label: "ACOS", kind: "percentage" },
-  { key: "tacos", label: "TACOS", kind: "percentage" },
-] as const;
-
-function WeekMetricCards({ current, previous }: { current?: WeeklyTableColumn; previous?: WeeklyTableColumn }) {
-  const format = (value: number | undefined, kind: string) => {
-    if (value == null || !Number.isFinite(value)) return "—";
-    if (kind === "currency") return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)}${kind === "percentage" ? "%" : ""}`;
-  };
-  return <section className={ws.weekMetricOverview} aria-label="Selected week metric cards">
-    <div className={ws.weekMetricCaption}><strong>{current ? formatWeekRange(current.weekStart) : "Selected week"}</strong><span>vs previous week{current?.dataState === "Partial" ? " · Selected week is partial; previous week covers its full period" : ""}</span></div>
-    {[{ title: "Sales & Spend Metrics", keys: ["spend", "ppcSales", "organicSales", "totalSales"] }, { title: "Order Volume & Efficiency", keys: ["ppcOrders", "organicOrders", "totalOrders", "acos", "tacos"] }].map(group => <details key={group.title} className={ws.weekMetricGroup}><summary className={ws.weekMetricGroupHeading}><h4>{group.title}</h4><span>{group.title.startsWith("Sales") ? `Total Revenue: ${format(current?.report?.totalSales, "currency")}` : `Total Orders: ${format(current?.report?.totalOrders, "number")}`}</span></summary><div className={ws.weekMetricGrid}>{group.keys.filter(metricKey => metricKey !== "tacos").map(metricKey => { const cards = (metricKey === "acos" ? ["acos", "tacos"] : [metricKey]).map(cardKey => WEEK_METRIC_CARDS.find(card => card.key === cardKey)!).map(({ key, label, kind }) => {
-      const value = current?.report?.[key];
-      const prior = previous?.report?.[key];
-      const available = value != null && prior != null && Number.isFinite(value) && Number.isFinite(prior);
-      const delta = available ? value - prior : null;
-      const change = delta == null ? "No comparison" : kind === "percentage" ? `${delta > 0 ? "+" : ""}${delta.toFixed(0)} pp` : prior === 0 ? value === 0 ? "0%" : "New" : `${delta > 0 ? "+" : ""}${(delta / prior! * 100).toFixed(0)}%`;
-      const tone = delta == null || delta === 0 || key === "spend" ? "neutral" : (kind === "percentage" ? delta < 0 : delta > 0) ? "positive" : "negative";
-      return <article key={key} className={ws.weekMetricTile} aria-label={`${label} weekly comparison`} data-tone={tone}>
-        <span className={ws.weekMetricLabel}>{label}</span><b className={ws.weekMetricChange} title={kind === "percentage" ? "Percentage-point change from previous week" : "Change from previous week"}>{delta != null && delta !== 0 ? delta > 0 ? "↑ " : "↓ " : ""}{change}</b><strong className={ws.weekMetricValue}>{format(value, kind)}</strong>
-        <small className={ws.weekMetricContext}>{kind === "currency" && key !== "totalSales" && value != null && current?.report?.totalSales ? `${(value / current.report.totalSales * 100).toFixed(0)}% of total sales` : (key === "ppcOrders" || key === "organicOrders") && value != null && current?.report?.totalOrders ? `${(value / current.report.totalOrders * 100).toFixed(0)}% of orders` : "Week-over-week snapshot"}</small><div className={ws.weekMetricComparison}><span title="Previous week">Prev {format(prior, kind)}</span></div>
-      </article>;
-    }); return metricKey === "acos" ? <div key="efficiency" className={`${ws.weekMetricTile} ${ws.weekMetricPair}`} aria-label="ACOS and TACOS weekly comparison">{cards}</div> : cards[0]; })}</div></details>)}
-  </section>;
-}
 
 function resizeSummaryTextarea(textarea: HTMLTextAreaElement) {
   textarea.style.height = "auto";
@@ -365,6 +332,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [periodsCollapsed, setPeriodsCollapsed] = useState(false);
   const [manualEditorOpen,setManualEditorOpen]=useState(false);
   const [goalHistoryOpen, setGoalHistoryOpen] = useState(false);
+  const [planningPopup, setPlanningPopup] = useState<"" | "goals" | "actions" | "summary">("");
   const [budgetHistoryView, setBudgetHistoryView] = useState({ key: "", page: 1 });
   const [monthPickerYear, setMonthPickerYear] = useState(Number(initialToday.slice(0, 4)));
   const currentWeekStart = initialWeekStart;
@@ -456,15 +424,17 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   }, [pipelineProducts, remoteSync]);
 
   useEffect(() => {
-    if (!monthPickerOpen && !goalHistoryOpen) return;
+    if (!monthPickerOpen && !goalHistoryOpen && !planningPopup) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // Goal History opens on top of the Goals popup, so Escape closes it first.
+      if (!monthPickerOpen && !goalHistoryOpen) setPlanningPopup("");
       setMonthPickerOpen(false);
       setGoalHistoryOpen(false);
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [goalHistoryOpen, monthPickerOpen]);
+  }, [goalHistoryOpen, monthPickerOpen, planningPopup]);
 
   const products = useMemo(() => orderDashboardProductsByTag(mergeDashboardProducts(pipelineProducts, catalog), catalog.tags), [catalog, pipelineProducts]);
   const weekStarts = useMemo(() => getSelectedMonthWeekStarts(selectedMonths, currentWeekStart), [currentWeekStart, selectedMonths]);
@@ -532,6 +502,10 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     .filter(candidate => candidate.productId === selectedProductId)
     .flatMap(candidate => candidate.goalHistory.map(goal => ({ ...goal, weekStart: candidate.weekStart })))
     .sort((first, second) => second.resolvedAt.localeCompare(first.resolvedAt)), [reports, selectedProductId]);
+  const productGoalChanges = useMemo(() => Object.values(reports)
+    .filter(candidate => candidate.productId === selectedProductId)
+    .flatMap(candidate => (candidate.goalChanges ?? []).map(change => ({ ...change, weekStart: candidate.weekStart })))
+    .sort((first, second) => second.changedAt.localeCompare(first.changedAt)), [reports, selectedProductId]);
   const basePerformanceLoad: PerformanceLoadState = !selectedKey
     ? { key: "", status: "idle", message: "", warnings: [] }
     : !selectedAsin
@@ -817,6 +791,15 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const updateGoal = (goalId: string, patch: Partial<WeeklyGoal>) => {
     if (report) patchReport({ goals: report.goals.map(goal => goal.id === goalId ? { ...goal, ...patch } : goal) });
   };
+  // Target edits and removals are logged so the Goals panel can show how goals changed over time.
+  const goalChangeEntry = (goal: WeeklyGoal, kind: "target" | "removed", from: string) => ({
+    id: `goal-change-${crypto.randomUUID()}`, changedAt: new Date().toISOString(), goal: goal.metric ? weeklyGoalLabel(goal.metric) : goal.title, kind,
+    from: formatWeeklyGoalTarget({ ...goal, target: from }), to: kind === "removed" ? "" : formatWeeklyGoalTarget(goal),
+  });
+  const logGoalTargetChange = (goalId: string, from: string) => {
+    const goal = report?.goals.find(candidate => candidate.id === goalId);
+    if (report && goal) patchReport({ goalChanges: [goalChangeEntry(goal, "target", from), ...(report.goalChanges ?? [])].slice(0, 100) });
+  };
   const addGoal = () => {
     if (!report) return;
     patchReport({ goals: [...report.goals, { id: `goal-${crypto.randomUUID()}`, title: "Choose goal", target: "", actual: "", status: "On Track" }] });
@@ -831,7 +814,13 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       goalHistory: [{ ...goal, actual, status, resolvedAt: new Date().toISOString(), ...(goalDataState ? { dataState: goalDataState } : {}) }, ...report.goalHistory].slice(0, 100),
     });
   };
-  const removeGoal = (goalId: string) => { if (report) patchReport({ goals: report.goals.filter(goal => goal.id !== goalId), deletedGoalIds: [...new Set([...(report.deletedGoalIds ?? []), goalId])] }); };
+  const removeGoal = (goalId: string) => {
+    if (!report) return;
+    const goal = report.goals.find(candidate => candidate.id === goalId);
+    // An untouched "Choose goal" row was never a goal, so removing it is not logged.
+    const logged = goal && (goal.metric || goal.custom) ? [goalChangeEntry(goal, "removed", goal.target)] : [];
+    patchReport({ goals: report.goals.filter(candidate => candidate.id !== goalId), deletedGoalIds: [...new Set([...(report.deletedGoalIds ?? []), goalId])], ...(logged.length ? { goalChanges: [...logged, ...(report.goalChanges ?? [])].slice(0, 100) } : {}) });
+  };
   const updateAction = (actionId: string, patch: Partial<ActionItem>) => {
     if (report) patchReport({ actions: report.actions.map(action => action.id === actionId ? { ...action, ...patch } : action) });
   };
@@ -853,6 +842,8 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       ? weekEnded(weekStart) || periodSnapshot.endDate >= addDaysIso(weekStart, 6) ? "Completed" : "Partial"
       : weekStart === currentWeekStart ? "Partial" : "Draft";
   };
+  // Shown in the Goals slide panel and in the Goal History dialog.
+  const goalHistoryList = <div className={styles.goalHistoryList}>{productGoalHistory.length ? productGoalHistory.map(goal => <article key={`${goal.weekStart}:${goal.id}:${goal.resolvedAt}`}><div><strong>{goal.metric ? weeklyGoalLabel(goal.metric) : goal.title}</strong><small>{formatWeekRange(goal.weekStart)} · Target {formatWeeklyGoalTarget(goal) || "—"} · Actual {goal.actual || "—"}{goal.dataState ? ` · ${goal.dataState}` : ""}</small><small>Recorded {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(goal.resolvedAt))}</small></div><span className={statusTone(goal.status)}>{goal.status}</span></article>) : <p className={styles.goalHistoryEmpty}>No achieved or missed goals yet.</p>}</div>;
   return <section className={`${styles.dashboard} ${activeView === "products" && periodsCollapsed ? styles.periodsCollapsed : ""}`} aria-label="Weekly PPC Performance Notes">
     <div className={styles.viewToolbar}><nav className={styles.viewTabs} aria-label="PPC workspace views" role="tablist">
       <button type="button" role="tab" aria-selected={activeView === "dashboard"} className={activeView === "dashboard" ? styles.activeViewTab : ""} onClick={() => chooseView("dashboard")}><LayoutDashboard aria-hidden="true" />Dashboard</button>
@@ -885,7 +876,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
         const isSelected = weekStart === activeWeekStart;
         return <button type="button" key={weekStart} aria-label={`${formatWeekRange(weekStart)} reporting period`} aria-pressed={isSelected} className={`${periods.periodCard} ${isSelected ? periods.selectedPeriod : ""}`} onClick={() => selectWeek(weekStart)}>
           {isCurrent ? <span className={periods.currentBadge}>Current</span> : null}
-          <span className={periods.periodTop}><span className={periods.periodIdentity}><strong>{formatPeriodCardRange(weekStart)}</strong><span className={periods.periodMeta}>{isCurrent ? <><small>Week {getIsoWeekNumber(weekStart)}</small><i aria-hidden="true" /><span><Clock3 aria-hidden="true" />In Review</span></> : <small>Week {getIsoWeekNumber(weekStart)}</small>}</span></span><span className={`${periods.statusChip} ${periodStatus === "Partial" ? periods.partialStatus : ""}`}>{manualForAsin(periodReport,selectedAsin) ? "Manual · " : ""}{periodStatus}</span></span>
+          <span className={periods.periodTop}><span className={periods.periodIdentity}><strong>{formatPeriodCardRange(weekStart)}</strong><span className={periods.periodMeta}>{isCurrent ? <><small>Week {getIsoWeekNumber(weekStart)}</small><i aria-hidden="true" /><span><Clock3 aria-hidden="true" />In Review</span></> : <small>Week {getIsoWeekNumber(weekStart)}</small>}</span></span><span data-status={periodStatus} className={`${periods.statusChip} ${periodStatus === "Partial" ? periods.partialStatus : ""}`}>{manualForAsin(periodReport,selectedAsin) ? "Manual · " : ""}{periodStatus}</span></span>
           <span className={periods.periodStats}><span><small>Spend</small><strong>{currency(periodReport?.spend ?? 0)}</strong></span><span data-trend={trend("ppcSales")}><small>PPC Sales</small><strong>{currency(periodReport?.ppcSales ?? 0)}</strong></span><span data-trend={trend("totalSales")}><small title="Total Sales">T-Sales</small><strong>{periodReport?.totalSales == null ? "—" : currency(periodReport.totalSales)}</strong></span><span><small>Orders</small><strong>{periodReport?.ppcOrders ?? 0}</strong></span><span><small>ACoS</small><strong>{Math.round(periodReport?.acos ?? 0)}%</strong></span></span>
         </button>;
       })}</div>
@@ -912,7 +903,18 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
                 </div>
               </details>
             </section>
+          <div className={ws.headerLinks}>
           {selectedAsin ? <nav className={ws.asinNavigation} aria-label={`Scale Insights analysis for ASIN ${selectedAsin}`}>{PPC_ANALYSIS_COLUMNS.map(column => <div key={column.key} className={ws.asinNavigationColumn} role="group" aria-label={column.label}>{column.sections.map(section => <a key={section.slug} href={getScaleInsightsAnalysisHref(selectedAsin, section.slug, activeWeekStart, addDaysIso(activeWeekStart, 6))} target="_blank" rel="noopener noreferrer">{section.label}</a>)}</div>)}</nav> : null}
+          <p className={ws.headerIdentifiers}>
+            <span>ASIN: {selectedProduct.asin ? <><a href={`https://www.amazon.com/dp/${encodeURIComponent(selectedProduct.asin)}`} target="_blank" rel="noopener noreferrer" aria-label={`Open selected product ASIN ${selectedProduct.asin} on Amazon`}>{selectedProduct.asin}</a><CopyIdentifierButton key={selectedProduct.asin} value={selectedProduct.asin} kind="ASIN" /></> : "N/A"}</span>
+            <span>SKU: {selectedProduct.sku ? <><a href={`https://sellercentral.amazon.com/myinventory/inventory?searchField=sku&searchTerm=${encodeURIComponent(selectedProduct.sku)}`} target="_blank" rel="noopener noreferrer" title={selectedProduct.sku} aria-label={`Open selected product SKU ${selectedProduct.sku} in Seller Central`}>{selectedProduct.sku}</a><CopyIdentifierButton key={selectedProduct.sku} value={selectedProduct.sku} kind="SKU" /></> : "N/A"}</span>
+          </p>
+          </div>
+          <div className={ws.headerPopupButtons}>
+            <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("goals")}><Flag aria-hidden="true" />Goals<span>{report.goals.length}</span></button>
+            <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("actions")}><ListOrdered aria-hidden="true" />Action items<span>{report.actions.length}</span></button>
+            <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("summary")}><FileText aria-hidden="true" />Summary</button>
+          </div>
           <div className={ws.saveArea}><button type="button" className={ws.secondaryButton} disabled={!canEdit} onClick={()=>setManualEditorOpen(true)}>{manualMode ? "Edit manual metrics" : "Enter metrics"}</button><button type="button" className={ws.secondaryButton} aria-label="Refresh Data" disabled={(!manualMode && displayedPerformanceLoad.status === "loading") || !selectedAsin} onClick={() => { refreshRequest.current = snapshotKey; setPerformanceRefresh(value => value + 1); setOpportunityRefresh(current => ({ key: snapshotKey, version: current.version + 1 })); }}><RefreshCw aria-hidden="true" />Refresh Data</button><small className={saveNotice || sharedSaveStatus?.error || sharedSaveStatus?.recoveryError ? ws.unsaved : ws.saved}>{saveMessage}</small></div>
         </header>
 
@@ -921,30 +923,33 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
 
 
             <div className={ws.planningGrid}>
-              <section className={`${ws.card} ${ws.goalCard}`} aria-label="Weekly Goals"><div className={ws.cardTitle}><div className={ws.sectionTitleGroup}><div className={ws.titleWithCount}><h3><Flag />Strategic Goals</h3><span>{report.goals.length} Active</span></div><div className={ws.goalHeaderActions}><button type="button" onClick={() => setGoalHistoryOpen(true)}>Goal History</button><button type="button" onClick={addGoal}><Plus />Add Goal</button></div></div></div><div className={ws.goalList}>{report.goals.map(goal => <WeeklyGoalRow key={goal.id} goal={goal} report={report} dataState={goalDataState} onUpdate={patch => updateGoal(goal.id, patch)} onResolve={status => resolveGoal(goal.id, status)} onRemove={() => removeGoal(goal.id)} />)}</div></section>
+              <div className={planningPopup === "goals" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Strategic Goals" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={ws.planningPopupPanel}><button type="button" className={ws.planningPopupClose} aria-label="Close Strategic Goals" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
+              <section className={`${ws.card} ${ws.goalCard}`} aria-label="Weekly Goals"><div className={ws.cardTitle}><div className={ws.sectionTitleGroup}><div className={ws.titleWithCount}><h3><Flag />Strategic Goals</h3><span>{report.goals.length} Active</span></div><div className={ws.goalHeaderActions}><button type="button" onClick={() => setGoalHistoryOpen(true)}>Goal History</button><button type="button" onClick={addGoal}><Plus />Add Goal</button></div></div></div><div className={ws.goalList}>{report.goals.map(goal => <WeeklyGoalRow key={goal.id} goal={goal} report={report} dataState={goalDataState} onUpdate={patch => updateGoal(goal.id, patch)} onTargetChanged={from => logGoalTargetChange(goal.id, from)} onResolve={status => resolveGoal(goal.id, status)} onRemove={() => removeGoal(goal.id)} />)}</div></section>
+              <section className={ws.goalHistorySection} aria-labelledby="goal-history-panel-heading"><h4 id="goal-history-panel-heading">Goal history</h4><p>Goals you marked achieved or missed, newest first.</p>{goalHistoryList}
+              <h4 id="goal-changes-heading">Change log</h4><p>Target edits and removed goals, newest first.</p>
+              <ul className={ws.goalChangeList} aria-labelledby="goal-changes-heading">{productGoalChanges.length ? productGoalChanges.map(change => <li key={`${change.weekStart}:${change.id}`}><strong>{change.goal}</strong><span>{change.kind === "removed" ? `Removed${change.from ? ` (target was ${change.from})` : ""}` : `Target ${change.from || "—"} → ${change.to || "—"}`}</span><small>{formatWeekRange(change.weekStart)} · {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(change.changedAt))}</small></li>) : <li>No goal edits recorded yet.</li>}</ul></section>
+              </div></div>
 
+              <div className={planningPopup === "actions" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Action Items" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={ws.planningPopupPanel}><button type="button" className={ws.planningPopupClose} aria-label="Close Action Items" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
               <section className={`${ws.card} ${ws.actionCard}`} aria-labelledby="actions-heading"><div className={ws.cardTitle}><div className={ws.sectionTitleGroup}><div className={ws.titleWithCount}><h3 id="actions-heading">Action Items</h3><span>{report.actions.length} {report.actions.length === 1 ? "Task" : "Tasks"}</span></div><button className={ws.actionAddButton} type="button" aria-label="Add Action Item" title="Add action item" disabled={!canEdit} onClick={addAction}><Plus aria-hidden="true" />Add Item</button></div></div><div className={ws.actionList}>{report.actions.map(action => <div className={ws.actionRow} key={action.id}><button type="button" className={action.done ? ws.actionDone : ""} aria-label={action.done ? `Mark ${action.title} incomplete` : `Mark ${action.title} complete`} disabled={!canEdit} onClick={() => updateAction(action.id, { done: !action.done })}>{action.done ? <Check /> : null}</button><input aria-label="Action item" value={action.title} readOnly={!canEdit} onChange={event => updateAction(action.id, { title: event.target.value })} /><button type="button" aria-label={`Remove ${action.title}`} title="Delete action item" disabled={!canEdit} onClick={() => removeAction(action.id)}><Trash2 aria-hidden="true" /></button></div>)}</div></section>
+              </div></div>
             </div>
           </div>
 
-          <section className={`${ws.card} ${ws.performanceCard}`} aria-labelledby="metrics-heading"><details open className={ws.performanceCollapse}>
-            <summary className={ws.performanceTitleBar}>
-              <div><div className={ws.performanceHeading}><h3 id="metrics-heading"><BarChart3 />Weekly PPC Performance</h3></div></div>
-              <div className={ws.performanceSync}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}</div>
-            </summary>
-            {displayedPerformanceLoad.warnings.length ? <ul className={ws.performanceWarnings}>{displayedPerformanceLoad.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
-            <WeekMetricCards current={performanceColumns.find(column => column.weekStart === activeWeekStart)} previous={performanceColumns.find(column => column.weekStart === previousWeekStart)} />
-          </details></section>
+          {/* Sync status shows only when it needs action: an error or a Scale Insights connection link. */}
+          {displayedPerformanceLoad.status === "error" || displayedPerformanceLoad.authorizationUrl ? <div className={ws.performanceSync}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}</div> : null}
 
           <section ref={weeklyTableRef} className={`${ws.card} ${ws.performanceCard} ${ws.weeklyTableCard}`} aria-labelledby="weekly-table-heading">
             <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3></div>
             <WeeklyPerformanceTable columns={performanceColumns} selectedWeekStart={activeWeekStart} importedLocked={importedMetricsLocked} onChange={patchReport} />
           </section>
 
+          <div className={planningPopup === "summary" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Weekly Summary" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" className={ws.planningPopupClose} aria-label="Close Weekly Summary" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
           <SummaryColumns>
             <section className={`${ws.card} ${ws.summaryCard}`} aria-labelledby="previous-heading"><div className={ws.cardTitle}><h3 id="previous-heading"><CheckCircle2 />Previous Week Summary</h3></div><ReadOnlySummaryTopics topics={previousSummaryTopics} /></section>
             <section className={`${ws.card} ${ws.summaryCard} ${ws.currentSummaryCard}`} aria-labelledby="notes-heading"><div className={ws.cardTitle}><h3 id="notes-heading"><FileText />Current Week Summary</h3></div><SummaryTopicComposer key={selectedKey} topics={getSummaryTopics(report)} onChange={summaryTopics => patchReport({ summaryTopics, notes: summaryTopicsNotes(summaryTopics) })} /><footer className={ws.summaryFooter}><span className={saveNotice || sharedSaveStatus?.error || sharedSaveStatus?.recoveryError ? ws.unsaved : ws.autoSaved}>{saveMessage}</span><span>Last edited: {report.updatedAt ? new Date(report.updatedAt).toLocaleString() : "—"}</span></footer></section>
           </SummaryColumns>
+          </div></div>
 
           <CampaignWeeklyComparison key={`campaign-${remoteSync?.keys.includes(PPC_CAMPAIGN_CSV_CACHE_KEY) ? remoteSync.version : 0}`} asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={performanceRefresh} />
           <UntargetedSalesOpportunities key={`opportunity-${remoteSync?.keys.some(key => key === PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY || key === PPC_OPPORTUNITY_HISTORY_CACHE_KEY) ? remoteSync.version : 0}`} asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={opportunityRefresh.key === snapshotKey ? opportunityRefresh.version : 0} onPpcClicksLoaded={receiveOpportunityPpcClicks} />
@@ -974,7 +979,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     {goalHistoryOpen ? <div className={styles.monthDialogBackdrop} onMouseDown={event => { if (event.target === event.currentTarget) setGoalHistoryOpen(false); }}>
       <section className={styles.goalHistoryDialog} role="dialog" aria-modal="true" aria-labelledby="goal-history-heading">
         <header><div><span className={styles.eyebrow}>WEEKLY GOALS</span><h2 id="goal-history-heading">Goal History</h2><p>Achieved and missed goals for {selectedProduct?.name ?? "this product"}.</p></div><button type="button" aria-label="Close goal history" onClick={() => setGoalHistoryOpen(false)}><X aria-hidden="true" /></button></header>
-        <div className={styles.goalHistoryList}>{productGoalHistory.length ? productGoalHistory.map(goal => <article key={`${goal.weekStart}:${goal.id}:${goal.resolvedAt}`}><div><strong>{goal.metric ? weeklyGoalLabel(goal.metric) : goal.title}</strong><small>{formatWeekRange(goal.weekStart)} · Target {formatWeeklyGoalTarget(goal) || "—"} · Actual {goal.actual || "—"}{goal.dataState ? ` · ${goal.dataState}` : ""}</small><small>Recorded {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(goal.resolvedAt))}</small></div><span className={statusTone(goal.status)}>{goal.status}</span></article>) : <p className={styles.goalHistoryEmpty}>No achieved or missed goals yet.</p>}</div>
+        {goalHistoryList}
       </section>
     </div> : null}
   </section>;

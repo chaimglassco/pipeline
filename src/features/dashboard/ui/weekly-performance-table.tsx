@@ -125,6 +125,25 @@ export function WeeklyPerformanceTable({
     if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
     if (topScrollRef.current && scrollRef.current) topScrollRef.current.scrollLeft = scrollRef.current.scrollLeft;
   }, [latestWeekStart, scrollWidth]);
+  // The table sits in a sideways-scrolling box, where CSS sticky cannot follow the page; so the date header is shifted down by however far the table's top has scrolled out of view.
+  useEffect(() => {
+    const wrap = scrollRef.current;
+    const head = wrap?.querySelector("thead");
+    let scroller = wrap?.parentElement ?? null;
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    const bar = topScrollRef.current;
+    if (!wrap || !head || !scroller || !bar) return;
+    const page = scroller;
+    const update = () => {
+      // The scrollbar above the table is sticky; the header sits right under wherever it currently is.
+      const hidden = bar.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top;
+      const limit = wrap.offsetHeight - head.offsetHeight * 2; // stop before the header leaves the table
+      wrap.style.setProperty("--head-shift", `${Math.max(0, Math.min(hidden, limit))}px`);
+    };
+    update();
+    page.addEventListener("scroll", update, { passive: true });
+    return () => page.removeEventListener("scroll", update);
+  }, []);
   // The horizontal scrollbar sits above the table so it can be reached without scrolling to the bottom.
   useEffect(() => {
     const table = scrollRef.current;

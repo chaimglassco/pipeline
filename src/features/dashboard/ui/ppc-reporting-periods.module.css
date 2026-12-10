@@ -389,12 +389,17 @@
 .periodMeta { color: #9b9a97; font-family: inherit; }
 .periodMeta > span:not(.productTag) { color: #787774; font-weight: 400; }
 .currentBadge { border: 0; background: #d3e5ef; color: #183347; font-family: inherit; font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-.statusChip { border: 0; background: #dbeddb; color: #1c3829; font-family: inherit; font-size: 11px; }
+.statusChip { border: 0; background: rgba(55, 53, 47, .07); color: #787774; font-family: inherit; font-size: 11px; }
+.statusChip[data-status="Completed"] { background: #dbeddb; color: #1c3829; }
 .statusChip.partialStatus { background: #fdecc8; color: #402c1b; }
-.periodStats { display: flex; justify-content: space-between; gap: 8px; border-top-color: #e9e9e7; text-align: left; }
-.periodStats > span, .periodStats > span[data-trend="up"], .periodStats > span[data-trend="down"] { justify-items: start; border: 0; background: transparent; padding: 0; }
+.periodStats { gap: 4px; border-top-color: #e9e9e7; }
+.periodStats > span { border: 0; border-radius: 4px; background: transparent; padding: 4px 2px; }
+.periodStats > span[data-trend="up"] { background: #edf3ec; }
+.periodStats > span[data-trend="down"] { background: #fdebec; }
 .periodStats small, .periodStats strong { font-family: inherit; }
-.periodStats small, .periodStats > span[data-trend] small { color: #9b9a97; font-size: 11px; text-transform: none; }
+.periodStats small, .periodStats > span[data-trend] small { color: #9b9a97; font-size: 10px; text-transform: none; }
 .periodStats strong { color: #37352f; font-size: 13px; font-weight: 500; }
-.periodStats > span[data-trend="up"] strong { color: #448361; }
-.periodStats > span[data-trend="down"] strong { color: #d44c47; }
+.periodStats > span[data-trend="up"] strong { color: #346538; }
+.periodStats > span[data-trend="down"] strong { color: #c4554d; }
+/* Soft edge shadow lifts the panel off the workspace beside it. */
+.periodsPanel { box-shadow: 1px 0 0 #e3e2de, 6px 0 14px -6px rgba(15, 15, 15, .14); }
