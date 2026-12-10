@@ -1,1 +1,5 @@
 .actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:4px 12px;margin-left:auto}.actions button{white-space:nowrap}.fallbackActions{display:flex;justify-content:flex-end;background:#fff}.notice{margin:0;padding:8px 18px;font-size:12px}.notice[role=alert]{color:#b42318}.actions button,.import button{border:1px solid #c9cfd9;background:#fff;border-radius:5px;padding:8px 12px;cursor:pointer;font-size:12px}.actions button:disabled,.import button:disabled{opacity:.5;cursor:wait}.actions button:focus-visible,.import button:focus-visible{outline:2px solid #0759d4;outline-offset:2px}.import{background:#fff;border:1px solid #d9dce4;padding:24px;max-width:850px;margin:24px auto}.import h2{font-size:20px}.import p,.import li{line-height:1.6}.import button{margin-right:8px;margin-top:12px}.import button:first-of-type{background:#0759d4;color:#fff}.wait{padding:30px;text-align:center}
+
+/* Notion restyle */
+.actions button,.import button{border-color:#e9e9e7;border-radius:6px;padding:5px 10px;color:#37352f}
+.actions button:hover{background:rgba(55,53,47,.06)}

@@ -439,3 +439,23 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 .budgetHistoryPop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: max-content; max-width: min(460px, 90vw); border: 1px solid var(--border); border-radius: 8px; background: white; padding: 4px 12px 10px; box-shadow: 0 10px 28px rgba(24, 24, 27, .16); }
 .budgetHistoryPop table { margin-top: 4px; }
 .budgetHistoryPop th, .budgetHistoryPop td { white-space: nowrap; }
+
+/* Notion restyle: white page, hairline dividers, sentence-case headings, no yellow/green table fills. */
+.workspace { --border: #e9e9e7; --muted: #787774; border: 0; background: #fff; color: #37352f; }
+.titleRow h2 { font-size: 20px; font-weight: 700; }
+.asinNavigation a { color: #787774; }
+.asinNavigation a:hover { color: #37352f; }
+.primaryButton, .secondaryButton { border-radius: 6px; }
+.primaryButton { border-color: #37352f; background: #37352f; }
+.card { border-color: #e9e9e7; }
+.cardTitle h3 { font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.weeklyTable { font-family: inherit; font-size: 13px; }
+.weeklyTable thead th { color: #787774; font-size: 12px; font-weight: 500; }
+.weeklyTable thead th:not(:first-child):not(:last-child) { background: transparent; }
+.weeklyTable thead th small { color: #9b9a97; font-weight: 500; text-transform: none; }
+.weeklyTable thead th:first-child, .weeklyTable tbody th { background: #fff; box-shadow: inset -1px 0 #e9e9e7; }
+.weeklyTable tbody th { color: #37352f; font-size: 13px; font-weight: 500; }
+.weeklyTable tbody td { color: #37352f; font-weight: 400; }
+.weeklyTable tbody tr.weeklyGroupHeader td { border-top: 0; border-bottom-color: #e9e9e7; background: #fff; padding-top: 16px; color: #9b9a97; font-size: 11px; font-weight: 500; letter-spacing: .04em; }
+.weeklySelectedColumn { background: rgba(55, 53, 47, .05) !important; }
+.weeklyTable tbody td.weeklySelectedColumn { font-weight: 600; }

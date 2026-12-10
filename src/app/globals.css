@@ -46,3 +46,19 @@
 /* PPC dashboard on desktop: fill exactly the window under the top bar (through the route's .dashboard-route wrapper, so the audit panel stays the scroller and the mouse wheel works), so a taller top bar or a save notice cannot push the page past the bottom and leave an empty band. */
 @media(min-width:761px){.app-shell--dashboard .app-main{position:relative;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}.app-shell--dashboard .topbar{flex:none}.app-shell--dashboard #main-content{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}.app-shell--dashboard .dashboard-route{flex:1 1 0;min-height:0;display:flex;flex-direction:column}}
 /* position:relative above keeps absolutely positioned helpers (hidden table captions, menus) inside the app frame; positioned against the page, they stretched it below the window and left empty space to scroll into. */
+
+/* Notion-style top bar for the full-width apps (PPC Weekly Goals, Keyword Research). */
+.app-shell--dashboard{background:#fff}
+.app-shell--dashboard .topbar{border-bottom:1px solid #e9e9e7}
+@media(min-width:761px){.app-shell--dashboard .topbar{height:52px}}
+.app-shell--dashboard .breadcrumb span{color:#787774;font-weight:600;letter-spacing:.06em}
+.app-shell--dashboard .breadcrumb strong{color:#37352f;font-size:15px;font-weight:600}
+.app-shell--dashboard .glassco-app-tabs{gap:2px}
+.app-shell--dashboard .glassco-app-tabs__tab{min-height:30px;border:0;border-radius:6px;padding:0 10px;background:transparent;box-shadow:none;color:#787774;font-size:13px;font-weight:500}
+.app-shell--dashboard .glassco-app-tabs__tab.active{background:rgba(55,53,47,.08);color:#37352f;font-weight:600}
+.app-shell--dashboard .glassco-app-tabs__tab:not(.active):hover{background:rgba(55,53,47,.06);color:#37352f}
+.app-shell--dashboard .account-actions{min-height:36px;border:0;box-shadow:none;background:transparent}
+.app-shell--dashboard .account-actions__identity strong{color:#37352f}
+.app-shell--dashboard .account-actions__identity span{color:#787774;font-weight:500}
+.app-shell--dashboard .account-actions__profile,.app-shell--dashboard .account-actions>button{width:30px;height:30px;background:transparent;color:#787774}
+.app-shell--dashboard .account-actions__profile:hover,.app-shell--dashboard .account-actions>button:hover{background:rgba(55,53,47,.08);color:#37352f}

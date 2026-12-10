@@ -757,3 +757,28 @@
 }
 
 
+
+/* Notion restyle: sidebar-style product list, soft gray selection instead of black cards. */
+.panel, .header { background: #fbfbfa; color: #37352f; }
+.panel, .header { border-color: #e9e9e7; }
+.header { border-bottom: 0; padding-bottom: 4px; }
+.headingTitle h1 { color: #37352f; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.count { border: 0; background: transparent; padding: 0; min-width: 0; color: #9b9a97; font-family: inherit; font-size: 12px; }
+.actionsTrigger { color: #787774; }
+.actionsTrigger:hover, .actionsTrigger[aria-expanded="true"], .actionsTrigger[aria-pressed="true"] { border-color: transparent; background: rgba(55, 53, 47, .08); color: #37352f; }
+.search input, .tagControls select { border-color: #e9e9e7; font-family: inherit; font-size: 13px; color: #37352f; }
+.list { gap: 2px; padding: 6px; }
+.productCard { border: 0; border-radius: 6px; background: transparent; color: #37352f; }
+.productCard:hover { background: rgba(55, 53, 47, .05); }
+.selected, .selected:hover { background: rgba(55, 53, 47, .09); color: #37352f; box-shadow: none; }
+.productSelect { min-height: 44px; padding: 8px; gap: 10px; }
+.editableCard { min-height: 0; }
+.editableCard .productSelect { min-height: 60px; }
+.productImage, .selected .productImage { width: 28px; height: 28px; border-color: #e9e9e7; background: #fff; color: #787774; }
+.productTitle > i { display: none; }
+.productTitle > strong, .selected .productTitle > strong { color: #37352f; font-size: 13px; font-weight: 500; }
+.selected .productTitle > strong { font-weight: 600; }
+.productCopy em, .selected .productCopy em { border: 0; border-radius: 3px; background: rgba(55, 53, 47, .07); padding: 1px 5px; color: #787774; font-family: inherit; font-size: 10px; }
+.selected .productCopy em svg { color: #787774; }
+.productIdentifiers { padding: 0 8px 8px 46px; gap: 1px; color: #787774; font: 11px/1.5 var(--font-workspace-mono), Consolas, monospace; }
+.cardActions button, .selected .cardActions button { border-color: #e9e9e7; background: #fff; color: #787774; }

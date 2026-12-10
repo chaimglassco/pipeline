@@ -373,3 +373,28 @@
 .collapsedPanel .collapseToggle { align-self:center; flex-direction:column; margin:8px 0; padding:6px; }
 .collapsedPanel .collapseToggle span { writing-mode:vertical-rl; }
 @media(max-width:760px) { .collapsedPanel .collapseToggle { flex-direction:row; align-self:flex-start; margin:8px; } .collapsedPanel .collapseToggle span { writing-mode:horizontal-tb; } }
+
+/* Notion restyle: hairline cards, soft gray selection, plain one-line stats with colored values. */
+.periodsPanel { border-color: #e9e9e7; background: #fff; color: #37352f; }
+.panelHeader { border-bottom: 0; padding-bottom: 4px; }
+.headingRow h2 { color: #37352f; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.monthPicker { border: 0; background: transparent; padding: 0; }
+.monthPicker button:hover { background: rgba(55, 53, 47, .08); }
+.monthPicker strong { color: #787774; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.periodList { gap: 8px; padding: 8px 12px 12px; }
+.periodCard { padding: 10px 12px; border-color: #e9e9e7; box-shadow: none; color: #37352f; }
+.periodCard:hover { border-color: #d3d1cb; background: rgba(55, 53, 47, .03); }
+.selectedPeriod, .selectedPeriod:hover { border: 1px solid #d3d1cb; padding: 10px 12px; background: rgba(55, 53, 47, .06); box-shadow: none; }
+.periodIdentity > strong, .selectedPeriod .periodIdentity > strong { color: #37352f; font-size: 13px; font-weight: 600; }
+.periodMeta { color: #9b9a97; font-family: inherit; }
+.periodMeta > span:not(.productTag) { color: #787774; font-weight: 400; }
+.currentBadge { border: 0; background: #d3e5ef; color: #183347; font-family: inherit; font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.statusChip { border: 0; background: #dbeddb; color: #1c3829; font-family: inherit; font-size: 11px; }
+.statusChip.partialStatus { background: #fdecc8; color: #402c1b; }
+.periodStats { display: flex; justify-content: space-between; gap: 8px; border-top-color: #e9e9e7; text-align: left; }
+.periodStats > span, .periodStats > span[data-trend="up"], .periodStats > span[data-trend="down"] { justify-items: start; border: 0; background: transparent; padding: 0; }
+.periodStats small, .periodStats strong { font-family: inherit; }
+.periodStats small, .periodStats > span[data-trend] small { color: #9b9a97; font-size: 11px; text-transform: none; }
+.periodStats strong { color: #37352f; font-size: 13px; font-weight: 500; }
+.periodStats > span[data-trend="up"] strong { color: #448361; }
+.periodStats > span[data-trend="down"] strong { color: #d44c47; }
