@@ -34,3 +34,5 @@
 /* Tabs keep their width and scroll sideways when the bar is narrow, instead of overlapping. */
 .viewToolbar .viewTabs{overflow-x:auto;scrollbar-width:none}.viewToolbar .viewTabs button{flex:none;padding:0;white-space:nowrap}
 @media(max-width:760px){.viewToolbar .viewTabs{gap:16px;padding:0 12px}}
+/* Keyword Research fills the area under the tabs and scrolls on its own. */
+.keywordView{grid-column:1/-1;min-width:0;min-height:0;overflow:auto}

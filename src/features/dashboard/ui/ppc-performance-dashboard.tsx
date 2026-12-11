@@ -2,6 +2,7 @@
 import { ManualWeeklyMetrics } from "./manual-weekly-metrics";
 import { manualForAsin, resolveWeeklyPerformance, saveManualPerformance, resumeAutomaticPerformance } from "../domain/manual-weekly-performance";
 import { PpcAuditWorkspace } from "./ppc-audit-workspace";
+import { KeywordResearchWorkspace } from "@/features/keyword-research/keyword-research-workspace";
 import { importAuditReport } from "../data/audit-import-client";
 import { ProductDiscovery } from "./product-discovery";
 import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
@@ -11,7 +12,7 @@ import { SearchQueryPerformance } from "./search-query-performance";
 import Image from "next/image";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Bold, CalendarDays, Check, CheckCircle2, Clock3,
-  FileText, Flag, GitCompareArrows, Italic, LayoutDashboard, Underline, List, ListOrdered, Package, Plus, RefreshCw, Search, Table2, Trash2, X,
+  FileText, Flag, GitCompareArrows, Italic, KeyRound, LayoutDashboard, Underline, List, ListOrdered, Package, Plus, RefreshCw, Search, Table2, Trash2, X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { withPpcBasePath } from "@/lib/glassco-apps";
@@ -306,7 +307,7 @@ function statusTone(status: string) {
   return styles.info;
 }
 
-const DASHBOARD_VIEWS = ["dashboard", "products", "compare", "audit", "discovery"] as const;
+const DASHBOARD_VIEWS = ["dashboard", "products", "compare", "audit", "discovery", "keywords"] as const;
 type DashboardView = typeof DASHBOARD_VIEWS[number];
 const VIEW_KEY = "glassco.ppcDashboardView.v1";
 
@@ -871,9 +872,10 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       <button type="button" role="tab" aria-selected={activeView === "compare"} className={activeView === "compare" ? styles.activeViewTab : ""} onClick={() => chooseView("compare")}><GitCompareArrows aria-hidden="true" />Compare</button>
       <button type="button" role="tab" aria-selected={activeView === "audit"} className={activeView === "audit" ? styles.activeViewTab : ""} onClick={() => chooseView("audit")}><BarChart3 aria-hidden="true" />Audit</button>
       <button type="button" role="tab" aria-selected={activeView === "discovery"} className={activeView === "discovery" ? styles.activeViewTab : ""} onClick={() => chooseView("discovery")}><Search aria-hidden="true" />Product Discovery</button>
+      <button type="button" role="tab" aria-selected={activeView === "keywords"} className={activeView === "keywords" ? styles.activeViewTab : ""} onClick={() => chooseView("keywords")}><KeyRound aria-hidden="true" />Keyword Research</button>
     </nav>{workspaceActions}</div>
 
-    {activeView === "discovery" ? <ProductDiscovery products={products} tags={catalog.tags} /> : activeView === "audit" ? <PpcAuditWorkspace todayIso={initialToday} catalog={products.map(product => ({ asin: product.asin || "", sku: product.sku || "", name: product.name }))} /> : activeView === "dashboard" ? <PerformanceOverviewDashboard products={products} reports={reports} currentWeekStart={currentWeekStart} todayIso={initialToday} /> : activeView === "compare" ? <AccountCampaignCompare key={`account-${remoteSync?.keys.includes(ACCOUNT_CAMPAIGN_SNAPSHOT_STORAGE_KEY) ? remoteSync.version : 0}`} todayIso={initialToday} /> : <>
+    {activeView === "keywords" ? <div className={styles.keywordView}><KeywordResearchWorkspace /></div> : activeView === "discovery" ? <ProductDiscovery products={products} tags={catalog.tags} /> : activeView === "audit" ? <PpcAuditWorkspace todayIso={initialToday} catalog={products.map(product => ({ asin: product.asin || "", sku: product.sku || "", name: product.name }))} /> : activeView === "dashboard" ? <PerformanceOverviewDashboard products={products} reports={reports} currentWeekStart={currentWeekStart} todayIso={initialToday} /> : activeView === "compare" ? <AccountCampaignCompare key={`account-${remoteSync?.keys.includes(ACCOUNT_CAMPAIGN_SNAPSHOT_STORAGE_KEY) ? remoteSync.version : 0}`} todayIso={initialToday} /> : <>
     <ProductPortfolioPanel products={products} tags={catalog.tags} loading={productsLoading} error={productsError} selectedProductId={selectedProductId} onSelectProduct={selectProduct} onRetry={() => void loadProducts()} onCreateTag={createTag} onSaveProduct={saveProduct} onDeleteProduct={deleteProduct} onReorderProducts={reorderProducts} onRefreshAll={() => void refreshAllProducts()} onOpenImport={openImport} refreshAllStatus={refreshAll ? { busy: !refreshAll.finished, text: refreshAll.finished ? refreshAll.message : `Refreshing ${refreshAll.done} of ${refreshAll.total} product-weeks…` } : undefined} />
 
     <aside className={`${periods.periodsPanel} ${periodsCollapsed ? periods.collapsedPanel : ""}`} aria-label="Reporting period selector">

@@ -30,7 +30,8 @@ describe("Glassco application tabs", () => {
     const pipeline = tabs.getByRole("link", { name: "Product Pipeline" });
     const library = tabs.getByRole("link", { name: "Team SOP Library" });
     const dashboard = tabs.getByRole("link", { name: "PPC Weekly Goals" });
-    const keywords = tabs.getByRole("link", { name: "Keyword Research" });
+    // Keyword Research is a tab inside PPC Weekly Goals now, not an application link.
+    expect(tabs.queryByRole("link", { name: "Keyword Research" })).not.toBeInTheDocument();
 
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
     expect(screen.getByText("Test admin")).toBeVisible();
@@ -49,28 +50,24 @@ describe("Glassco application tabs", () => {
     expect(dashboard).toHaveAttribute("href", "/ppc/dashboard?range=30d");
     expect(JSON.parse(window.localStorage.getItem(GLASSCO_AUTH_HANDOFF_STORAGE_KEY) || "null").targetApp).toBe("ppc");
 
-    fireEvent.click(keywords);
-    expect(keywords).toHaveAttribute("href", "/ppc/keyword-research");
-    expect(keywords).not.toHaveAttribute("aria-current");
-
     const profile = screen.getByRole("link", { name: "Open profile" });
     fireEvent.click(profile);
     expect(profile).toHaveAttribute("href", "https://glasscopipeline.vercel.app/?open=profile");
     expect(JSON.parse(window.localStorage.getItem(GLASSCO_AUTH_HANDOFF_STORAGE_KEY) || "null").targetApp).toBe("pipeline");
 
-    for (const tab of [pipeline, library, dashboard, keywords]) {
+    for (const tab of [pipeline, library, dashboard]) {
       expect(tab).toHaveAttribute("target", "_blank");
       expect(tab).toHaveAttribute("rel", "noopener noreferrer");
     }
   });
 
-  it("marks Keyword Research current on its page, with no Library sidebar", () => {
+  it("treats the old Keyword Research page as part of PPC Weekly Goals, with no Library sidebar", () => {
     navigation.pathname = "/keyword-research";
     window.history.replaceState({}, "", "/ppc/keyword-research");
     render(<AppShell><div>Keyword content</div></AppShell>);
 
-    expect(screen.getByRole("link", { name: "Keyword Research" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "PPC Weekly Goals" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("link", { name: "Keyword Research" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "PPC Weekly Goals" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Team SOP Library" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
     expect(window.localStorage.getItem(GLASSCO_APP_ROUTES_STORAGE_KEY) ?? "").not.toContain("keyword-research");

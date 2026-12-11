@@ -5,33 +5,32 @@ import Link from "next/link";
 import { CircleUserRound, Library, LogOut } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, type MouseEvent, type ReactNode } from "react";
-import { GLASSCO_DEFAULT_APP_ROUTES, getPipelineLoginUrl, getPipelineProfileUrl, isKeywordResearchPathname, isPpcDashboardPathname, KEYWORD_RESEARCH_ROUTE, PIPELINE_HOME, readGlasscoAppRoutes, rememberGlasscoAppRoute } from "@/lib/glassco-apps";
+import { GLASSCO_DEFAULT_APP_ROUTES, getPipelineLoginUrl, getPipelineProfileUrl, isKeywordResearchPathname, isPpcDashboardPathname, PIPELINE_HOME, readGlasscoAppRoutes, rememberGlasscoAppRoute } from "@/lib/glassco-apps";
 import { clearAndBroadcastGlasscoSession, createBrowserPipelineSessionHandoff, type GlasscoAuthTarget } from "@/lib/pipeline-session";
 import { useGlasscoSession } from "./glassco-session";
 
 type PreparedTab = "pipeline" | "ppc" | "ppcDashboard";
 
 function AppTabs({ pathname }: { pathname: string }) {
-  const isDashboard = isPpcDashboardPathname(pathname);
-  const isKeywordResearch = isKeywordResearchPathname(pathname);
-  const isLibraryTab = !isDashboard && !isKeywordResearch;
+  // Keyword Research now lives inside PPC Weekly Goals; its old page still counts as that app.
+  const isDashboard = isPpcDashboardPathname(pathname) || isKeywordResearchPathname(pathname);
+  const isLibraryTab = !isDashboard;
   const currentApp: PreparedTab = isDashboard ? "ppcDashboard" : "ppc";
 
-  const prepareTab = (event: MouseEvent<HTMLAnchorElement>, destination: PreparedTab | "keywordResearch", authTarget: GlasscoAuthTarget) => {
+  const prepareTab = (event: MouseEvent<HTMLAnchorElement>, destination: PreparedTab, authTarget: GlasscoAuthTarget) => {
     const currentRoute = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     rememberGlasscoAppRoute(window.localStorage, currentApp, currentRoute);
     const routes = readGlasscoAppRoutes(window.localStorage);
     createBrowserPipelineSessionHandoff(authTarget);
     event.currentTarget.href = destination === "pipeline"
       ? new URL(routes.pipeline, PIPELINE_HOME).toString()
-      : destination === "keywordResearch" ? KEYWORD_RESEARCH_ROUTE : routes[destination];
+      : routes[destination];
   };
 
   return <nav className="glassco-app-tabs" aria-label="Glassco applications">
     <a className="glassco-app-tabs__tab" href={new URL(GLASSCO_DEFAULT_APP_ROUTES.pipeline, PIPELINE_HOME).toString()} target="_blank" rel="noopener noreferrer" onMouseDown={event => prepareTab(event, "pipeline", "pipeline")} onClick={event => prepareTab(event, "pipeline", "pipeline")}>Product Pipeline</a>
     <a className={`glassco-app-tabs__tab${isLibraryTab ? " active" : ""}`} href={GLASSCO_DEFAULT_APP_ROUTES.ppc} target="_blank" rel="noopener noreferrer" aria-current={isLibraryTab ? "page" : undefined} onMouseDown={event => prepareTab(event, "ppc", "ppc")} onClick={event => prepareTab(event, "ppc", "ppc")}>Team SOP Library</a>
     <a className={`glassco-app-tabs__tab${isDashboard ? " active" : ""}`} href={GLASSCO_DEFAULT_APP_ROUTES.ppcDashboard} target="_blank" rel="noopener noreferrer" aria-current={isDashboard ? "page" : undefined} onMouseDown={event => prepareTab(event, "ppcDashboard", "ppc")} onClick={event => prepareTab(event, "ppcDashboard", "ppc")}>PPC Weekly Goals</a>
-    <a className={`glassco-app-tabs__tab${isKeywordResearch ? " active" : ""}`} href={KEYWORD_RESEARCH_ROUTE} target="_blank" rel="noopener noreferrer" aria-current={isKeywordResearch ? "page" : undefined} onMouseDown={event => prepareTab(event, "keywordResearch", "ppc")} onClick={event => prepareTab(event, "keywordResearch", "ppc")}>Keyword Research</a>
   </nav>;
 }
 

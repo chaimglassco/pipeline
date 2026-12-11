@@ -798,3 +798,8 @@
 /* Edit mode: the three row buttons sit side by side, so they fit the compact row instead of spilling onto the row below. */
 .cardActions { top: 50%; grid-auto-flow: column; transform: translateY(-50%); }
 .editableCard .productSelect { min-height: 44px; padding-right: 96px; }
+/* A hovered row lifts a little, with a soft shadow, so moving across the list feels responsive. */
+.productCard { transition: transform 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease, background-color 180ms ease; }
+.productCard:hover { z-index: 1; background: #fff; box-shadow: 0 6px 16px rgba(15, 15, 15, .12), 0 0 0 1px rgba(15, 15, 15, .05); transform: translateY(-1px) scale(1.015); }
+.selected:hover { background: #ececea; }
+@media (prefers-reduced-motion: reduce) { .productCard { transition: none; } .productCard:hover { transform: none; } }

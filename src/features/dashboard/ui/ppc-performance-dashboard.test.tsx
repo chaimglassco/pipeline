@@ -966,6 +966,41 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const saved = JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345679:2026-08-26"];
     expect(saved.metrics).toMatchObject({ spend: 35, ppcSales: 120, ppcOrders: 4, ppcUnits: 5, ppcClicks: 32, ppcImpressions: 1000, totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 });
     expect(JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345678:2026-08-26"]).toBeUndefined();
-  }, 30_000);
+
+    // Uploading a newer bulk file for the same unfinished week replaces the ad numbers; it never adds to the earlier upload.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    const later = new Workbook();
+    later.addWorksheet("Sponsored Products Campaigns").addRows([header,
+      ["Sponsored Products", "Product Ad", "1", "Nippers - Exact", "LN-01", "B012345679", 1500, 40, 50, 200, 7, 8],
+    ]);
+    const laterBytes = new Uint8Array(await later.xlsx.writeBuffer());
+    const laterBulk = new File([laterBytes], "Aug. 26 - Sep. 1 (2).xlsx");
+    Object.defineProperty(laterBulk, "arrayBuffer", { value: async () => laterBytes.buffer });
+    fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" }));
+    const again = screen.getByRole("dialog", { name: "Import week from CSV" });
+    expect(within(again).getByRole("note")).toHaveTextContent("Importing again replaces those numbers; it does not add to them.");
+    const againInput = within(again).getByLabelText("Choose PPC Report CSV");
+    fireEvent.change(againInput, { target: { files: [laterBulk] } });
+    await waitFor(() => expect(againInput.closest("label")).toHaveAttribute("data-chosen", "true"));
+    fireEvent.click(within(again).getByRole("button", { name: "Import" }));
+    await within(again).findByText(/^Completed: 1 products updated/, {}, { timeout: 15000 });
+    const replaced = JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345679:2026-08-26"].metrics;
+    expect(replaced).toMatchObject({ spend: 50, ppcSales: 200, ppcOrders: 7, ppcUnits: 8, ppcClicks: 40, ppcImpressions: 1500 });
+    expect(replaced.spend).not.toBe(85);
+    // The Business Report was left out this time, so its totals stay as last uploaded.
+    expect(replaced).toMatchObject({ totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 });
+  }, 45_000);
+
+
+  it("opens Keyword Research as a tab beside Product Discovery and remembers it", async () => {
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    const tabs = within(screen.getByRole("tablist", { name: "PPC workspace views" }));
+    expect(tabs.getAllByRole("tab").map(tab => tab.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Products", "Compare", "Audit", "Product Discovery", "Keyword Research"]);
+    fireEvent.click(tabs.getByRole("tab", { name: "Keyword Research" }));
+    expect(tabs.getByRole("tab", { name: "Keyword Research" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Keyword Research" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Products" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("glassco.ppcDashboardView.v1")).toBe("keywords");
+  });
 
 });
