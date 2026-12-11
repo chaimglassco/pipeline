@@ -532,3 +532,7 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 @media (min-width: 1280px) { .headerLinks { align-items: center; } .headerLinks .asinNavigation { width: auto; } .workspaceHeader .headerIdentifiers { justify-content: center; } }
 /* Centered row must not grow past its block: a long SKU is cut with an ellipsis instead of running over the budget and buttons. */
 @media (min-width: 1280px) { .workspaceHeader .headerIdentifiers { max-width: 100%; min-width: 0; } }
+/* A hovered number lifts out of the grid, so the cell under the mouse is easy to follow across a row. */
+.weeklyTable tbody tr:not(.weeklyGroupHeader) td { transition: transform 160ms cubic-bezier(.2, .8, .2, 1), box-shadow 160ms ease, background-color 160ms ease; }
+.weeklyTable tbody tr:not(.weeklyGroupHeader) td:hover { position: relative; z-index: 1; border-radius: 6px; background: #fff !important; box-shadow: 0 6px 16px rgba(15, 15, 15, .14), 0 0 0 1px rgba(15, 15, 15, .06); transform: translateY(-1px) scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .weeklyTable tbody tr:not(.weeklyGroupHeader) td { transition: none; } .weeklyTable tbody tr:not(.weeklyGroupHeader) td:hover { transform: none; } }

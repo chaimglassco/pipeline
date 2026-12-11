@@ -403,3 +403,8 @@
 .periodStats > span[data-trend="down"] strong { color: #c4554d; }
 /* Soft edge shadow lifts the panel off the workspace beside it. */
 .periodsPanel { box-shadow: 1px 0 0 #e3e2de, 6px 0 14px -6px rgba(15, 15, 15, .14); }
+/* A hovered week card lifts a little with a soft shadow, matching the product rows. */
+.periodCard { position: relative; transition: transform 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease; }
+.periodCard:hover { z-index: 1; background: #fff; box-shadow: 0 6px 16px rgba(15, 15, 15, .12); transform: translateY(-1px) scale(1.015); }
+.selectedPeriod:hover { background: #f3f3f2; }
+@media (prefers-reduced-motion: reduce) { .periodCard { transition: none; } .periodCard:hover { transform: none; } }
