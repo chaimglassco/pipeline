@@ -10,6 +10,11 @@ import { PpcPerformanceDashboard } from "./ppc-performance-dashboard";
 
 describe("PpcPerformanceDashboard", () => {
   const writeText = vi.fn<(value: string) => Promise<void>>();
+  // Scale Insights is not asked on its own for a week with no saved numbers; a pull has to be requested.
+  const pullSelectedWeek = async () => {
+    await screen.findByRole("table", { name: "Six-week performance" });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Data" }));
+  };
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -126,7 +131,7 @@ describe("PpcPerformanceDashboard", () => {
     expect(await screen.findByRole("textbox", { name: "Next Week documentation" })).toHaveValue("**Raise** bids carefully");
   }, 30_000);
 
-  it("automatically backfills six visible weeks and keeps the selected week at the right edge", async () => {
+  it("leaves empty weeks alone, refreshes a saved old-format week, and keeps the selected week at the right edge", async () => {
     const metricsCalls: string[] = [];
     window.localStorage.setItem(PPC_PERFORMANCE_CACHE_KEY, JSON.stringify({ version: 1, entries: { legacy: {
       asin: "B012345678", country: "US", startDate: "2026-08-19", endDate: "2026-08-25", currency: "USD",
@@ -146,7 +151,15 @@ describe("PpcPerformanceDashboard", () => {
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     const table = await screen.findByRole("table", { name: "Six-week performance" });
-    await waitFor(() => expect(metricsCalls).toHaveLength(6));
+    // Only the saved week in an old format is refreshed without being asked; the five empty weeks are not requested.
+    await waitFor(() => expect(metricsCalls).toHaveLength(1));
+    expect(metricsCalls[0]).toContain("weekStart=2026-08-19");
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(metricsCalls).toHaveLength(1);
+    await pullSelectedWeek();
+    // The selected week is pulled once, on request. (This fake keeps answering in the old format, so its saved week may be refreshed again.)
+    await waitFor(() => expect(metricsCalls.filter(url => url.includes("weekStart=2026-08-26"))).toHaveLength(1));
+    expect(metricsCalls.every(url => url.includes("weekStart=2026-08-19") || url.includes("weekStart=2026-08-26"))).toBe(true);
     expect(within(table).getAllByRole("columnheader")).toHaveLength(7);
     expect(within(table).getByRole("columnheader", { name: /Aug 26, 2026 to Sep 01, 2026, selected week/ })).toBeVisible();
     expect(within(table).getAllByRole("rowheader").map(row => row.textContent)).toEqual([
@@ -161,7 +174,7 @@ describe("PpcPerformanceDashboard", () => {
     expect(within(table).getByRole("row", { name: /Total Sales/ })).toHaveTextContent("$1,317");
     expect(within(table).getByRole("row", { name: /Total Orders/ })).toHaveTextContent("59");
     expect(within(table).getByRole("row", { name: /Total Units/ })).toHaveTextContent("59");
-    expect(JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345678:2026-08-26"].metrics.ppcImpressions).toBe(1200);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345678:2026-08-26"]?.metrics.ppcImpressions).toBe(1200));
   }, 15_000);
   it("shows unavailable click data without inventing a chart value", async () => {
     const missingClicksWarning = "Scale Insights did not include PPC Clicks for this reporting period; PPC Conversion Rate is unavailable.";
@@ -178,6 +191,7 @@ describe("PpcPerformanceDashboard", () => {
       return { ok: true, status: 200, json: async () => ({ products: [{ id: "product-1", name: "Glass Cleaner", asin: "B012345678", sku: "GC-01", stageId: "launch", status: "Active" }] }) } as Response;
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    await pullSelectedWeek();
     expect(await screen.findByText(missingClicksWarning, {}, { timeout: 8000 })).toBeInTheDocument();
     const table = within(screen.getByRole("region", { name: "Six-Week Metrics" })).getByRole("table", { name: "Six-week performance" });
     expect(table).toBeVisible();
@@ -343,6 +357,7 @@ describe("PpcPerformanceDashboard", () => {
       } }) } as Response;
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    await pullSelectedWeek();
     expect(await screen.findByText("Scale Insights synced through 2026-09-01.", {}, { timeout: 8000 })).toBeVisible();
     const table = screen.getByRole("table", { name: "Six-week performance" });
     expect(within(table).getByRole("columnheader", { name: /Aug 26, 2026 to Sep 01, 2026, selected week/ })).toBeVisible();
@@ -420,6 +435,7 @@ describe("PpcPerformanceDashboard", () => {
 
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
 
+    await pullSelectedWeek();
     expect(await screen.findByText("Scale Insights synced through 2026-08-28.", {}, { timeout: 5000 })).toBeVisible();
     expect(within(screen.getByRole("button", { name: /August 26 to September 1/ })).getByText("Partial")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "ACOS actual" })).toHaveValue("25%");
@@ -445,6 +461,7 @@ describe("PpcPerformanceDashboard", () => {
 
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
 
+    await pullSelectedWeek();
     const connect = await screen.findByRole("link", { name: "Connect Scale Insights" }, { timeout: 5000 });
     expect(connect).toHaveAttribute("href", "https://vercel.com/api/v1/connect/authorize/scl_test");
     expect(screen.getByText("Connect Scale Insights once to retrieve weekly performance.")).toBeVisible();
@@ -777,12 +794,13 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     await screen.findByRole("table", { name: "Six-week performance" });
-    await waitFor(() => expect(metricsCalls).toHaveLength(6));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(metricsCalls).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh Scale Insights data for all products" }));
     expect(await screen.findByText("All 2 products refreshed.")).toBeVisible();
     expect(metricsCalls.filter(url => url.includes("B012345679"))).toHaveLength(6);
-    expect(metricsCalls.filter(url => url.includes("B012345678"))).toHaveLength(7);
+    expect(metricsCalls.filter(url => url.includes("B012345678"))).toHaveLength(6);
 
     const callsBeforeSwitch = metricsCalls.length;
     const productsPanel = screen.getByRole("heading", { name: "Products" }).closest("aside")!;

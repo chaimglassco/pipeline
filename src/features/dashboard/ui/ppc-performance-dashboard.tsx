@@ -515,7 +515,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
         ? performanceLoad
         : cachedPerformance
           ? { key: snapshotKey, status: "ready", message: `Saved Scale Insights data through ${cachedPerformance.freshness.salesDataThrough || cachedPerformance.endDate}. Refresh to update.`, warnings: cachedPerformance.warnings }
-        : { key: selectedKey, status: "loading", message: "Retrieving Scale Insights performance…", warnings: [] };
+        : { key: selectedKey, status: "idle", message: "No numbers saved for this week. Import the week's files to fill it.", warnings: [] };
   const displayedPerformanceLoad: PerformanceLoadState = manualMode ? {key:snapshotKey,status:"ready",message:`Manual metrics · ${goalDataState}`,warnings:[]} : cachedPerformance?.metrics.ppcClicks != null
     ? { ...basePerformanceLoad, warnings: basePerformanceLoad.warnings.filter(warning => warning !== MISSING_PPC_CLICKS_WARNING) }
     : basePerformanceLoad;
@@ -628,9 +628,12 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       if (forceActiveRefresh) refreshRequest.current = "";
 
       const activeCached = cacheRef.current[snapshotKey];
-      const activeCacheNeedsUpgrade = performanceSnapshotNeedsMetricsUpgrade(activeCached);
+      // A week with no saved numbers stays empty until it is imported; only saved weeks in an old format are refreshed without being asked.
+      const activeCacheNeedsUpgrade = !!activeCached && performanceSnapshotNeedsMetricsUpgrade(activeCached);
       if (activeCached && !forceActiveRefresh && !activeCacheNeedsUpgrade) {
         setPerformanceLoad({ key: snapshotKey, status: "ready", message: `Saved Scale Insights data through ${activeCached.freshness.salesDataThrough || activeCached.endDate}. Refresh to update.`, warnings: activeCached.warnings });
+      } else if (!activeCached && !forceActiveRefresh) {
+        setPerformanceLoad({ key: snapshotKey, status: "idle", message: "No numbers saved for this week. Import the week's files to fill it.", warnings: [] });
       } else {
         setPerformanceLoad({ key: snapshotKey, status: "loading", message: activeCacheNeedsUpgrade ? "Updating saved weeks with traffic metrics…" : "Retrieving Scale Insights performance…", warnings: [] });
       }
@@ -639,7 +642,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       const pendingWeeks = orderedWeeks.filter(weekStart => {
         const key = performanceCacheKey(selectedAsin, weekStart);
         const snapshot = cacheRef.current[key];
-        return (weekStart === activeWeekStart && forceActiveRefresh) || performanceSnapshotNeedsMetricsUpgrade(snapshot);
+        return (weekStart === activeWeekStart && forceActiveRefresh) || (!!snapshot && performanceSnapshotNeedsMetricsUpgrade(snapshot));
       });
       let nextWeekIndex = 0;
 
