@@ -11,8 +11,8 @@ export type WeeklyImportOutcome = { products: number; missing: number; warning: 
 
 const norm = (text: string) => text.replace(/^﻿/, "").toLowerCase().replace(/[^a-z0-9,]/g, "").split(",");
 const SLOTS = [
-  { key: "ppc", title: "PPC Report", hint: "Scale Insights Products export (ProductStats.csv).", columns: ["asin", "spent", "sales"] },
-  { key: "business", title: "Business Report", hint: "Amazon Business Report by Child ASIN.", columns: ["childasin", "orderedproductsales"] },
+  { key: "ppc", title: "PPC Report", hint: "Amazon bulk file (.xlsx), or Scale Insights Products export (ProductStats.csv).", columns: ["asin", "spent", "sales"], accept: ".csv,text/csv,.xlsx", pick: "Choose file" },
+  { key: "business", title: "Business Report", hint: "Amazon Business Report by Child ASIN.", columns: ["childasin", "orderedproductsales"], accept: ".csv,text/csv", pick: "Choose CSV" },
 ] as const;
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -64,7 +64,7 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
         <select value={weekStart} disabled={busy} onChange={event => { setWeekStart(event.target.value); setOutcome(null); setError(""); setProgress(null); }}>
           {[...new Set([weekStart, ...weekOptions])].sort((a, b) => b.localeCompare(a)).map(option => <option key={option} value={option}>{formatWeekRange(option)}</option>)}
         </select></label>
-      <p>Upload the PPC Report, the Business Report, or both, exported for exactly <strong>{formatWeekRange(weekStart)}</strong>. A file you leave out keeps its saved numbers. No Scale Insights requests are used.</p>
+      <p>Upload the PPC Report (Amazon bulk file or Scale Insights export), the Business Report, or both, exported for exactly <strong>{formatWeekRange(weekStart)}</strong>. A file you leave out keeps its saved numbers. No Scale Insights requests are used.</p>
       {previousImport ? <p className={w.notice} role="note">Already imported {when(previousImport.importedAt)} by {previousImport.by} ({previousImport.files.join(" + ")}). Importing again replaces those numbers; it does not add to them.</p> : null}
       <div className={w.slots}>
         {SLOTS.map(slot => {
@@ -73,12 +73,14 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
           return <section key={slot.key} className={w.slot} aria-label={slot.title}>
             <h3>{slot.title}</h3>
             <small>{slot.hint}</small>
-            <label className={w.picker} data-chosen={file ? "true" : undefined}><FileUp aria-hidden="true" /><span>{file ? file.name : "Choose CSV"}</span>
-              <input className="sr-only" type="file" accept=".csv,text/csv" aria-label={`Choose ${slot.title} CSV`} disabled={busy} onChange={async event => {
+            <label className={w.picker} data-chosen={file ? "true" : undefined}><FileUp aria-hidden="true" /><span>{file ? file.name : slot.pick}</span>
+              <input className="sr-only" type="file" accept={slot.accept} aria-label={`Choose ${slot.title} CSV`} disabled={busy} onChange={async event => {
                 const chosen = event.target.files?.[0] ?? null;
                 event.target.value = "";
                 setOutcome(null); setError(""); setProgress(null);
                 if (!chosen) return;
+                // A bulk workbook is too large to check here; it is validated when Import runs.
+                if (slot.key === "ppc" && /\.xlsx$/i.test(chosen.name)) { setFile(chosen); return; }
                 const header = norm((await chosen.text()).split(/\r?\n/, 1)[0] ?? "");
                 if (!slot.columns.every(column => header.includes(column))) { setError(`${chosen.name} is not a ${slot.title} export. ${slot.hint}`); return; }
                 setFile(chosen);

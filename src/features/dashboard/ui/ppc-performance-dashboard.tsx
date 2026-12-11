@@ -2,8 +2,9 @@
 import { ManualWeeklyMetrics } from "./manual-weekly-metrics";
 import { manualForAsin, resolveWeeklyPerformance, saveManualPerformance, resumeAutomaticPerformance } from "../domain/manual-weekly-performance";
 import { PpcAuditWorkspace } from "./ppc-audit-workspace";
+import { importAuditReport } from "../data/audit-import-client";
 import { ProductDiscovery } from "./product-discovery";
-import { importWeeklyPerformanceCsv, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
+import { bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
 import { SearchQueryPerformance } from "./search-query-performance";
 
@@ -554,7 +555,13 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     const texts: { name: string; text: string }[] = [];
     for (const [index, file] of files.entries()) {
       await step(Math.round(10 + 40 * index / files.length), `Reading ${file.name}…`);
-      texts.push({ name: file.name, text: await file.text() });
+      if (!/\.xlsx$/i.test(file.name)) { texts.push({ name: file.name, text: await file.text() }); continue; }
+      // Amazon bulk file: one total per row for its whole date range, so the range has to be the chosen week.
+      const bulk = await importAuditReport({ kind: "ppc", file, today: initialToday });
+      if (bulk.kind !== "ppc") throw new Error(`${file.name} is not an Amazon bulk file.`);
+      // A renamed file carries no dates; then the chosen week is trusted.
+      if (bulk.period && (bulk.period.start !== weekStart || bulk.period.end > addDaysIso(weekStart, 6))) throw new Error(`${file.name} covers ${bulk.period.start} to ${bulk.period.end}, but the chosen week is ${weekStart} to ${addDaysIso(weekStart, 6)}. Export the bulk file for exactly that week, or pick the matching week above.`);
+      texts.push({ name: file.name, text: bulkAdsToProductStatsCsv(bulk.ads) });
     }
     await step(60, "Matching ASINs to products…");
     const { snapshots, missing } = importWeeklyPerformanceCsv(texts, products.map(product => product.asin).filter(Boolean), weekStart, asin => cacheRef.current[performanceCacheKey(asin, weekStart)]);

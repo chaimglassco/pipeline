@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { importWeeklyPerformanceCsv, parseWeeklyImportHistory, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
+import { bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
+import type { AuditAd } from "./ppc-audit";
 
 const ads = { name: "ProductStats.csv", text: `Type,ASIN,Title,SKU,ShortName,Impressions,Clicks,Orders,Units,Sales,Conversion %,Spent,Cost Per Click,Clickthrough Rate %,ACOS %,ROAS
 Products,B0FKD2VVCY,"Whiting Powder, 16 oz",Whiting,,10600,109,30,30,535.70,27.52,73.32,0.67,1.03,13.69,7.31
@@ -48,5 +49,16 @@ describe("weekly import history", () => {
     expect(Object.keys(history)[0]).toBe("id-54");
     const parsed = parseWeeklyImportHistory(JSON.stringify({ version: 1, entries: { ...history, bad: { id: "bad", importedAt: "nope" } } }));
     expect(Object.keys(parsed)).toHaveLength(50);
+  });
+});
+
+describe("bulk file as the PPC report", () => {
+  it("sums product-ad rows per ASIN and ignores campaign, keyword and Sponsored Brands rows", () => {
+    const ad = (entity: string, type: string, asin: string, spend: number, units?: number): AuditAd => ({ entity, type, campaign: "C, with comma", campaignId: "1", adGroup: "", asin, sku: "", target: "", query: "", match: "", placement: "", strategy: "", state: "enabled", bid: 0, spend, sales: spend * 10, orders: 1, clicks: 2, impressions: 100, ...(units == null ? {} : { units }) });
+    const text = bulkAdsToProductStatsCsv([ad("productad", "Sponsored Products", "B0FKD2VVCY", 1.11, 2), ad("productad", "Sponsored Display", "B0FKD2VVCY", 2.22), ad("campaign", "Sponsored Products", "", 99), ad("keyword", "Sponsored Brands", "", 99), ad("productad", "Sponsored Products", "B000000002", 5, 1)]);
+    const { snapshots, missing } = importWeeklyPerformanceCsv([{ name: "bulk.xlsx", text }], ["B0FKD2VVCY", "B000000009"], "2026-12-02");
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].metrics).toMatchObject({ spend: 3.33, ppcSales: 33.3, ppcOrders: 2, ppcUnits: 2, ppcClicks: 4, ppcImpressions: 200 });
+    expect(missing).toEqual(["B000000009"]);
   });
 });

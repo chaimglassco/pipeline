@@ -1,5 +1,5 @@
 import type { ScaleInsightsWeeklyPerformance } from "../data/scale-insights-performance";
-import { parseAuditCsv } from "./ppc-audit";
+import { parseAuditCsv, type AuditAd } from "./ppc-audit";
 import { addDaysIso } from "./ppc-dashboard-state";
 import { PPC_PERFORMANCE_METRICS_REVISION, parsePerformanceSnapshot } from "./ppc-performance-cache";
 
@@ -116,4 +116,13 @@ export function parseWeeklyImportHistory(raw: string | null): WeeklyImportHistor
 export function withWeeklyImportHistoryEntry(history: WeeklyImportHistory, entry: WeeklyImportHistoryEntry): WeeklyImportHistory {
   const entries = [...Object.values(history), entry].sort((a, b) => b.importedAt.localeCompare(a.importedAt)).slice(0, HISTORY_LIMIT);
   return Object.fromEntries(entries.map(item => [item.id, item]));
+}
+
+/**
+ * Rewrites an Amazon bulk file's Product Ad rows (Sponsored Products and Sponsored Display) as the Products-export CSV that
+ * importWeeklyPerformanceCsv reads, so both sources share one import path. Sponsored Brands rows carry no ASIN and are left out.
+ */
+export function bulkAdsToProductStatsCsv(ads: AuditAd[]) {
+  return ["Type,ASIN,Impressions,Clicks,Orders,Units,Sales,Spent", ...ads.filter(ad => ad.entity === "productad" && ad.asin)
+    .map(ad => [ad.type.replace(/[",\r\n]/g, " "), ad.asin, ad.impressions, ad.clicks, ad.orders, ad.units ?? 0, ad.sales, ad.spend].join(","))].join("\n");
 }
