@@ -789,3 +789,12 @@
 .productIdentifiers a { text-decoration: underline dotted; text-underline-offset: 3px; }
 /* Soft edge shadow lifts the panel off the one beside it. */
 .panel { box-shadow: 1px 0 0 #e3e2de, 6px 0 14px -6px rgba(15, 15, 15, .14); }
+/* Copy-ASIN icon at the right edge of each row, so the ASIN can be copied without opening the product. */
+.rowCopy { position: absolute; z-index: 1; top: 50%; right: 6px; display: flex; transform: translateY(-50%); }
+.rowCopy .copyAsinButton { width: 26px; height: 26px; justify-content: center; border-radius: 4px; color: #9b9a97; }
+.rowCopy .copyAsinButton:hover { background: rgba(55, 53, 47, .08); color: #37352f; }
+.rowCopy .copyAsinButton svg { width: 14px; height: 14px; }
+.productCard:not(.editableCard) .productSelect { padding-right: 38px; }
+/* Edit mode: the three row buttons sit side by side, so they fit the compact row instead of spilling onto the row below. */
+.cardActions { top: 50%; grid-auto-flow: column; transform: translateY(-50%); }
+.editableCard .productSelect { min-height: 44px; padding-right: 96px; }

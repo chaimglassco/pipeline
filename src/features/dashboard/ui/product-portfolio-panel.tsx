@@ -278,6 +278,8 @@ export function ProductPortfolioPanel({ products, tags, loading, error, selected
             <span className={styles.productImage}>{product.imageDataUrl ? <Image src={product.imageDataUrl} alt={`${product.name} product`} width={44} height={44} unoptimized /> : <Package aria-hidden="true" />}</span>
             <span className={styles.productCopy}>{tag ? <em><Tag aria-hidden="true" />{tag.name}</em> : null}<span className={styles.productTitle}><i aria-hidden="true" /><strong role="heading" aria-level={2}>{product.name}</strong></span></span>
           </button>
+          {/* Edit mode uses this corner for the edit, delete and reorder buttons. */}
+          {!editMode && product.asin ? <span className={styles.rowCopy}><CopyIdentifierButton value={product.asin} kind="ASIN" /></span> : null}
           {editMode ? <div className={styles.cardActions}><button type="button" aria-label={`Edit ${product.name}`} title="Edit product" onClick={() => openEditProduct(product)}><Pencil aria-hidden="true" /></button><button type="button" aria-label={`Delete ${product.name}`} title="Delete product" onClick={() => setDeleteCandidate(product)}><Trash2 aria-hidden="true" /></button>
             <button type="button" draggable className={styles.dragHandle} aria-label={`Reorder ${product.name}`} title="Drag to reorder, or use Up and Down arrow keys"
               onDragStart={event => { setDraggedId(product.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", product.id); }}

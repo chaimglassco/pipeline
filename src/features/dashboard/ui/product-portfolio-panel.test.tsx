@@ -103,3 +103,28 @@ it("exports the visible products' Amazon details to an Excel download and report
   expect(click).toHaveBeenCalledTimes(1);
   click.mockRestore();
 });
+
+it("copies a product's ASIN from its row without selecting the product", async () => {
+  const writeText = vi.fn(async (value: string) => { void value; });
+  Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
+  const selectProduct = vi.fn();
+  const base = { sku: "", stageId: "dashboard", status: "Active" as const, source: "dashboard" as const, tagId: "", imageDataUrl: "" };
+  const products = [{ ...base, id: "one", name: "Lead Nippers", asin: "B000000001" }, { ...base, id: "two", name: "Plastic Fids", asin: "B000000002" }, { ...base, id: "three", name: "Draft product", asin: "" }];
+  render(<ProductPortfolioPanel products={products} tags={[]} loading={false} error="" selectedProductId="one" onSelectProduct={selectProduct} onRetry={vi.fn()} onCreateTag={() => ({ id: "", error: "" })} onSaveProduct={() => ""} onDeleteProduct={vi.fn()} />);
+  // One icon per product that has an ASIN, inside that product's row and outside its select button.
+  expect(screen.getAllByRole("button", { name: /^Copy ASIN / })).toHaveLength(2);
+  const copy = screen.getByRole("button", { name: "Copy ASIN B000000002" });
+  const select = screen.getByRole("button", { name: "Plastic Fids" });
+  expect(copy.closest("article")).toBe(select.closest("article"));
+  expect(select).not.toContainElement(copy);
+  const selections = selectProduct.mock.calls.length;
+  fireEvent.click(copy);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("B000000002"));
+  expect(await screen.findByRole("button", { name: "Copied ASIN B000000002" })).toHaveAttribute("title", "Copied");
+  expect(selectProduct).toHaveBeenCalledTimes(selections);
+  // Edit mode puts the edit, delete and reorder buttons in the same corner.
+  openProductActions();
+  fireEvent.click(screen.getByRole("button", { name: "Enable product editing" }));
+  expect(screen.queryByRole("button", { name: /ASIN B00000000/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reorder Plastic Fids" })).toBeInTheDocument();
+});

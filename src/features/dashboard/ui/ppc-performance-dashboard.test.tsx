@@ -188,10 +188,13 @@ describe("PpcPerformanceDashboard", () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
 
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" }, { timeout: 8000 })).toBeVisible();
-    const copyAsin = screen.getByRole("button", { name: "Copy ASIN B012345678" });
+    // The ASIN can be copied from the product's row in the list and from the header.
+    const [rowCopy, copyAsin] = screen.getAllByRole("button", { name: "Copy ASIN B012345678" });
+    expect(rowCopy.closest("article")).toHaveTextContent("Glass Cleaner");
+    expect(copyAsin.closest("header")).not.toBeNull();
     fireEvent.click(copyAsin);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("B012345678"));
-    expect(screen.getByRole("button", { name: "Copied ASIN B012345678" })).toHaveAttribute("title", "Copied");
+    expect(await screen.findByRole("button", { name: "Copied ASIN B012345678" })).toHaveAttribute("title", "Copied");
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/dashboard/products"), expect.any(Object));
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open current week" })).not.toBeInTheDocument();
