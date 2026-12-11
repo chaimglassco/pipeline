@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Workbook } from "exceljs";
 import { PPC_DASHBOARD_CATALOG_STORAGE_KEY } from "../domain/ppc-dashboard-catalog";
 import { PPC_DASHBOARD_STORAGE_KEY, addDaysIso, createWeeklyPpcReport } from "../domain/ppc-dashboard-state";
 import { PPC_PERFORMANCE_CACHE_KEY } from "../domain/ppc-performance-cache";
@@ -177,7 +178,11 @@ describe("PpcPerformanceDashboard", () => {
       return { ok: true, status: 200, json: async () => ({ products: [{ id: "product-1", name: "Glass Cleaner", asin: "B012345678", sku: "GC-01", stageId: "launch", status: "Active" }] }) } as Response;
     });
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
-    expect(within(screen.getByRole("region", { name: "Six-Week Metrics" })).getByRole("table", { name: "Six-week performance" })).toBeVisible();
+    expect(await screen.findByText(missingClicksWarning, {}, { timeout: 8000 })).toBeInTheDocument();
+    const table = within(screen.getByRole("region", { name: "Six-Week Metrics" })).getByRole("table", { name: "Six-week performance" });
+    expect(table).toBeVisible();
+    expect(within(table).getByRole("row", { name: /^Clicks/ })).toHaveTextContent("—");
+    expect(within(table).getByRole("row", { name: /^Clicks/ })).not.toHaveTextContent(/\d/);
   }, 15_000);
   it("loads a Pipeline product and automatically saves the selected weekly report", async () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
@@ -453,7 +458,8 @@ describe("PpcPerformanceDashboard", () => {
     const goalsCard = screen.getByRole("region", { name: "Weekly Goals" });
     const budgetCard = screen.getByRole("region", { name: "Budget Utilization" });
     const actionCard = screen.getByRole("region", { name: "Action Items" });
-    expect(goalsCard.parentElement).toBe(actionCard.parentElement);
+    expect(goalsCard.closest("[role=dialog]")).toHaveAccessibleName("Strategic Goals");
+    expect(actionCard.closest("[role=dialog]")).toHaveAccessibleName("Action Items");
     expect(budgetCard.parentElement?.tagName).toBe("HEADER");
     expect(screen.getAllByRole("region", { name: "Budget Utilization" })).toHaveLength(1);
     const goalHistory = within(goalsCard).getByRole("button", { name: "Goal History" });
@@ -860,4 +866,85 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(within(period).getByText("T-Sales").parentElement).toHaveAttribute("data-trend", "up");
     expect(within(period).getByText("Spend").parentElement).not.toHaveAttribute("data-trend");
   });
+
+  it("opens goals, action items and the summary as slide panels from the header buttons", async () => {
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
+    const openers = screen.getAllByRole("button").filter(button => button.getAttribute("aria-haspopup") === "dialog");
+    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary"]);
+    for (const [index, name] of ["Strategic Goals", "Action Items", "Weekly Summary"].entries()) {
+      const panel = screen.getByRole("dialog", { name });
+      expect(panel.className).toMatch(/planningPopupHidden/);
+      fireEvent.click(openers[index]);
+      expect(panel.className).toMatch(/planningPopupBackdrop/);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(panel.className).toMatch(/planningPopupHidden/);
+      fireEvent.click(openers[index]);
+      fireEvent.click(within(panel).getByRole("button", { name: `Close ${name}` }));
+      expect(panel.className).toMatch(/planningPopupHidden/);
+      fireEvent.click(openers[index]);
+      fireEvent.mouseDown(panel);
+      expect(panel.className).toMatch(/planningPopupHidden/);
+    }
+  });
+
+  it("imports the Amazon bulk file as the PPC report and says when its ad sales are not final", async () => {
+    vi.mocked(fetch).mockImplementation(async input => String(input).includes("/api/dashboard/performance?")
+      ? { ok: false, status: 502, json: async () => ({ error: "Scale Insights request limit reached." }) } as Response
+      : { ok: true, status: 200, json: async () => ({ products: [
+        { id: "product-1", name: "Glass Cleaner", asin: "B012345678", sku: "GC-01", stageId: "launch", status: "Active" },
+        { id: "product-2", name: "Lead Nippers", asin: "B012345679", sku: "LN-01", stageId: "launch", status: "Active" },
+      ] }) } as Response);
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    await screen.findByRole("table", { name: "Six-week performance" });
+
+    // Amazon repeats performance at every level of a bulk workbook; only Product Ad rows carry the ASIN.
+    const header = ["Product", "Entity", "Campaign ID", "Campaign Name (Informational only)", "SKU", "ASIN (Informational only)", "Impressions", "Clicks", "Spend", "Sales", "Orders", "Units"];
+    const workbook = new Workbook();
+    workbook.addWorksheet("Sponsored Products Campaigns").addRows([header,
+      ["Sponsored Products", "Campaign", "1", "Nippers - Exact", "", "", 900, 30, 33.5, 120, 4, 5],
+      ["Sponsored Products", "Product Ad", "1", "Nippers - Exact", "LN-01", "B012345679", 900, 30, 33.5, 120, 4, 5],
+      ["Sponsored Products", "Keyword", "1", "Nippers - Exact", "", "", 900, 30, 33.5, 120, 4, 5],
+      ["Sponsored Products", "Product Ad", "2", "Another product", "XX-01", "B099999999", 50, 5, 9, 0, 0, 0],
+    ]);
+    workbook.addWorksheet("Sponsored Display Campaigns").addRows([header,
+      ["Sponsored Display", "Product Ad", "3", "Nippers - Display", "LN-01", "B012345679", 100, 2, 1.5, 0, 0, 0],
+    ]);
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+    // Stamp the workbook as generated on Aug 29, 2026 at 10:00 UTC: three days into a week that settles on Sep 9.
+    const zip = new DataView(bytes.buffer);
+    let end = bytes.length - 22;
+    while (zip.getUint32(end, true) !== 0x06054b50) end--;
+    for (let at = zip.getUint32(end + 16, true), entry = 0; entry < zip.getUint16(end + 10, true); entry++) {
+      zip.setUint16(at + 12, 10 << 11, true);
+      zip.setUint16(at + 14, ((2026 - 1980) << 9) | (8 << 5) | 29, true);
+      at += 46 + zip.getUint16(at + 28, true) + zip.getUint16(at + 30, true) + zip.getUint16(at + 32, true);
+    }
+    const bulk = new File([bytes], "Aug. 26 - Sep. 1.xlsx");
+    Object.defineProperty(bulk, "arrayBuffer", { value: async () => bytes.buffer });
+    const businessText = "(Parent) ASIN,(Child) ASIN,Sessions - Total,Units Ordered,Ordered Product Sales,Total Order Items\nB012345679,B012345679,80,9,\"$1,250.00\",9";
+    const business = new File([businessText], "BusinessReport.csv", { type: "text/csv" });
+    Object.defineProperty(business, "text", { value: async () => businessText });
+
+    fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" }));
+    const dialog = screen.getByRole("dialog", { name: "Import week from CSV" });
+    const ppcInput = within(dialog).getByLabelText("Choose PPC Report CSV");
+    expect(ppcInput.closest("label")).not.toHaveAttribute("data-chosen");
+    fireEvent.change(ppcInput, { target: { files: [bulk] } });
+    // The accepted file marks its box as chosen (styled green) and shows the file name.
+    await waitFor(() => expect(ppcInput.closest("label")).toHaveAttribute("data-chosen", "true"));
+    expect(ppcInput.closest("label")).toHaveTextContent("Aug. 26 - Sep. 1.xlsx");
+    const businessInput = within(dialog).getByLabelText("Choose Business Report CSV");
+    fireEvent.change(businessInput, { target: { files: [business] } });
+    await waitFor(() => expect(businessInput.closest("label")).toHaveAttribute("data-chosen", "true"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+
+    expect(await within(dialog).findByText(/^Completed: 1 products updated for August 26 to September 1\. 1 not in the files kept their data\./, {}, { timeout: 15000 })).toBeVisible();
+    expect(within(dialog).getByText(/^PPC sales and orders for this week are not final yet\..+the week settles on Sep 9\..+as of Aug 29.+Import a fresh bulk file on or after Sep 9 for final numbers\.$/)).toBeVisible();
+    // Sponsored Products and Display product-ad rows are summed for the ASIN; campaign and keyword rows are not counted again.
+    const saved = JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345679:2026-08-26"];
+    expect(saved.metrics).toMatchObject({ spend: 35, ppcSales: 120, ppcOrders: 4, ppcUnits: 5, ppcClicks: 32, ppcImpressions: 1000, totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 });
+    expect(JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345678:2026-08-26"]).toBeUndefined();
+  }, 30_000);
+
 });

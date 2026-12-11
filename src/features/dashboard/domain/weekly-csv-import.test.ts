@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
 import type { AuditAd } from "./ppc-audit";
 
 const ads = { name: "ProductStats.csv", text: `Type,ASIN,Title,SKU,ShortName,Impressions,Clicks,Orders,Units,Sales,Conversion %,Spent,Cost Per Click,Clickthrough Rate %,ACOS %,ROAS
@@ -61,4 +61,9 @@ describe("bulk file as the PPC report", () => {
     expect(snapshots[0].metrics).toMatchObject({ spend: 3.33, ppcSales: 33.3, ppcOrders: 2, ppcUnits: 2, ppcClicks: 4, ppcImpressions: 200 });
     expect(missing).toEqual(["B000000009"]);
   });
+});
+
+it("settles a week's ad sales 8 days after it ends: 7 for Amazon's click window, 1 for reporting delay", () => {
+  // Week of Wed Dec 2 to Tue Dec 8: a Dec 8 click can still earn a sale through Dec 15.
+  expect(adSalesSettledOn("2026-12-02")).toBe("2026-12-16");
 });

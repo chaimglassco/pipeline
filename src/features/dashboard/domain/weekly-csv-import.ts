@@ -126,3 +126,10 @@ export function bulkAdsToProductStatsCsv(ads: AuditAd[]) {
   return ["Type,ASIN,Impressions,Clicks,Orders,Units,Sales,Spent", ...ads.filter(ad => ad.entity === "productad" && ad.asin)
     .map(ad => [ad.type.replace(/[",\r\n]/g, " "), ad.asin, ad.impressions, ad.clicks, ad.orders, ad.units ?? 0, ad.sales, ad.spend].join(","))].join("\n");
 }
+
+/**
+ * First day a week's ad sales stop changing. Amazon credits a Sponsored Products sale to the day of the click for up to 7 days after it,
+ * so the last day of the week keeps collecting sales for a week; one more day covers Amazon's reporting delay.
+ * An export made before this day understates the week's ad sales and orders.
+ */
+export const adSalesSettledOn = (weekStart: string) => addDaysIso(weekStart, 6 + 7 + 1);

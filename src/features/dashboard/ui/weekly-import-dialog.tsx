@@ -7,7 +7,8 @@ import s from "./manual-weekly-metrics.module.css";
 import w from "./weekly-import-dialog.module.css";
 
 export type WeeklyImportProgress = { percent: number; label: string };
-export type WeeklyImportOutcome = { products: number; missing: number; warning: string };
+/** `notice`: a caveat about the imported numbers themselves (for example ad sales Amazon has not finished crediting). */
+export type WeeklyImportOutcome = { products: number; missing: number; warning: string; notice?: string };
 
 const norm = (text: string) => text.replace(/^﻿/, "").toLowerCase().replace(/[^a-z0-9,]/g, "").split(",");
 const SLOTS = [
@@ -95,6 +96,7 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
       </div> : null}
       {error ? <p className={w.error} role="alert">{error}</p> : null}
       {outcome ? <p className={w.done} role="status"><CheckCircle2 aria-hidden="true" />Completed: {outcome.products} products updated for {formatWeekRange(importedWeek)}.{outcome.missing ? ` ${outcome.missing} not in the files kept their data.` : ""}{outcome.warning ? ` ${outcome.warning}` : ""}</p> : null}
+      {outcome?.notice ? <p className={w.notice}>{outcome.notice}</p> : null}
       <footer><button type="button" onClick={onClose} disabled={busy}>{outcome ? "Done" : "Cancel"}</button><button type="button" onClick={() => void run()} disabled={busy || !files.length}>{busy ? "Importing…" : "Import"}</button></footer>
       <section className={w.history} aria-labelledby="weekly-import-history">
         <h3 id="weekly-import-history">Upload history</h3>

@@ -4,7 +4,7 @@ import { manualForAsin, resolveWeeklyPerformance, saveManualPerformance, resumeA
 import { PpcAuditWorkspace } from "./ppc-audit-workspace";
 import { importAuditReport } from "../data/audit-import-client";
 import { ProductDiscovery } from "./product-discovery";
-import { bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
 import { SearchQueryPerformance } from "./search-query-performance";
 
@@ -553,6 +553,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const importWeek = async (files: File[], weekStart: string, progress: (step: WeeklyImportProgress) => void): Promise<WeeklyImportOutcome> => {
     const step = async (percent: number, label: string) => { progress({ percent, label }); await new Promise(resolve => setTimeout(resolve, 0)); };
     const texts: { name: string; text: string }[] = [];
+    let notice = "";
     for (const [index, file] of files.entries()) {
       await step(Math.round(10 + 40 * index / files.length), `Reading ${file.name}…`);
       if (!/\.xlsx$/i.test(file.name)) { texts.push({ name: file.name, text: await file.text() }); continue; }
@@ -562,6 +563,15 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       // A renamed file carries no dates; then the chosen week is trusted.
       if (bulk.period && (bulk.period.start !== weekStart || bulk.period.end > addDaysIso(weekStart, 6))) throw new Error(`${file.name} covers ${bulk.period.start} to ${bulk.period.end}, but the chosen week is ${weekStart} to ${addDaysIso(weekStart, 6)}. Export the bulk file for exactly that week, or pick the matching week above.`);
       texts.push({ name: file.name, text: bulkAdsToProductStatsCsv(bulk.ads) });
+      // The file is a snapshot, usually taken before Amazon has finished crediting the week's ad sales.
+      // Say so, with the file's age, so a gap to the Ads console is expected instead of looking like an import error.
+      const settled = adSalesSettledOn(weekStart);
+      const generated = bulk.generatedAt && bulk.generatedAt.slice(0, 10) >= weekStart && Date.parse(bulk.generatedAt) <= Date.now() + 86_400_000 ? bulk.generatedAt : "";
+      if ((generated ? generated.slice(0, 10) : initialToday) < settled) {
+        const settledLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${settled}T00:00:00Z`));
+        const asOf = generated ? ` This file holds Amazon's numbers as of ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(generated))}, so the Ads console may already show more.` : "";
+        notice = `PPC sales and orders for this week are not final yet. Amazon keeps adding ad sales for 7 days after a click (14 for Sponsored Display), so the week settles on ${settledLabel}.${asOf} Import a fresh bulk file on or after ${settledLabel} for final numbers.`;
+      }
     }
     await step(60, "Matching ASINs to products…");
     const { snapshots, missing } = importWeeklyPerformanceCsv(texts, products.map(product => product.asin).filter(Boolean), weekStart, asin => cacheRef.current[performanceCacheKey(asin, weekStart)]);
@@ -574,7 +584,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     dashboardStorage().setItem(PPC_WEEKLY_IMPORT_HISTORY_KEY, JSON.stringify({ version: 1, entries: history }));
     setImportHistory(Object.values(history));
     progress({ percent: 100, label: "Completed" });
-    return { products: snapshots.length, missing: missing.length, warning };
+    return { products: snapshots.length, missing: missing.length, warning, notice };
   };
   const openImport = () => {
     setImportHistory(Object.values(parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY))).sort((a, b) => b.importedAt.localeCompare(a.importedAt)));
@@ -944,7 +954,8 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           </div>
 
           {/* Sync status shows only when it needs action: an error or a Scale Insights connection link. */}
-          {displayedPerformanceLoad.status === "error" || displayedPerformanceLoad.authorizationUrl ? <div className={ws.performanceSync}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}</div> : null}
+          {/* Visible only for an error or a missing connection. Otherwise the sync status and its warnings stay available to screen readers, since the status card is no longer shown. */}
+          {(visible => <div className={visible ? ws.performanceSync : "sr-only"}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}{visible ? null : displayedPerformanceLoad.warnings.map(warning => <span key={warning}>{warning}</span>)}</div>)(displayedPerformanceLoad.status === "error" || !!displayedPerformanceLoad.authorizationUrl)}
 
           <section ref={weeklyTableRef} className={`${ws.card} ${ws.performanceCard} ${ws.weeklyTableCard}`} aria-labelledby="weekly-table-heading">
             <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3></div>
