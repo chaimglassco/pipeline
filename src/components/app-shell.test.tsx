@@ -29,8 +29,8 @@ describe("Glassco application tabs", () => {
     const tabs = within(screen.getByRole("navigation", { name: "Glassco applications" }));
     const pipeline = tabs.getByRole("link", { name: "Product Pipeline" });
     const library = tabs.getByRole("link", { name: "Team SOP Library" });
-    const dashboard = tabs.getByRole("link", { name: "PPC Weekly Goals" });
-    // Keyword Research is a tab inside PPC Weekly Goals now, not an application link.
+    const dashboard = tabs.getByRole("link", { name: "Amazon PPC" });
+    // Keyword Research is a tab inside Amazon PPC now, not an application link.
     expect(tabs.queryByRole("link", { name: "Keyword Research" })).not.toBeInTheDocument();
 
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
@@ -61,24 +61,24 @@ describe("Glassco application tabs", () => {
     }
   });
 
-  it("treats the old Keyword Research page as part of PPC Weekly Goals, with no Library sidebar", () => {
+  it("treats the old Keyword Research page as part of Amazon PPC, with no Library sidebar", () => {
     navigation.pathname = "/keyword-research";
     window.history.replaceState({}, "", "/ppc/keyword-research");
     render(<AppShell><div>Keyword content</div></AppShell>);
 
     expect(screen.queryByRole("link", { name: "Keyword Research" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "PPC Weekly Goals" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Amazon PPC" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Team SOP Library" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
     expect(window.localStorage.getItem(GLASSCO_APP_ROUTES_STORAGE_KEY) ?? "").not.toContain("keyword-research");
   });
 
-  it("marks PPC Weekly Goals current without activating the Library navigation", () => {
+  it("marks Amazon PPC current without activating the Library navigation", () => {
     navigation.pathname = "/dashboard";
     window.history.replaceState({}, "", "/ppc/dashboard");
     render(<AppShell><div>Dashboard content</div></AppShell>);
 
-    expect(screen.getByRole("link", { name: "PPC Weekly Goals" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Amazon PPC" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Team SOP Library" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out" })).toBeVisible();

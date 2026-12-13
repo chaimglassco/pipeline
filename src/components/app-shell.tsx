@@ -12,7 +12,7 @@ import { useGlasscoSession } from "./glassco-session";
 type PreparedTab = "pipeline" | "ppc" | "ppcDashboard";
 
 function AppTabs({ pathname }: { pathname: string }) {
-  // Keyword Research now lives inside PPC Weekly Goals; its old page still counts as that app.
+  // Keyword Research now lives inside Amazon PPC; its old page still counts as that app.
   const isDashboard = isPpcDashboardPathname(pathname) || isKeywordResearchPathname(pathname);
   const isLibraryTab = !isDashboard;
   const currentApp: PreparedTab = isDashboard ? "ppcDashboard" : "ppc";
@@ -30,7 +30,7 @@ function AppTabs({ pathname }: { pathname: string }) {
   return <nav className="glassco-app-tabs" aria-label="Glassco applications">
     <a className="glassco-app-tabs__tab" href={new URL(GLASSCO_DEFAULT_APP_ROUTES.pipeline, PIPELINE_HOME).toString()} target="_blank" rel="noopener noreferrer" onMouseDown={event => prepareTab(event, "pipeline", "pipeline")} onClick={event => prepareTab(event, "pipeline", "pipeline")}>Product Pipeline</a>
     <a className={`glassco-app-tabs__tab${isLibraryTab ? " active" : ""}`} href={GLASSCO_DEFAULT_APP_ROUTES.ppc} target="_blank" rel="noopener noreferrer" aria-current={isLibraryTab ? "page" : undefined} onMouseDown={event => prepareTab(event, "ppc", "ppc")} onClick={event => prepareTab(event, "ppc", "ppc")}>Team SOP Library</a>
-    <a className={`glassco-app-tabs__tab${isDashboard ? " active" : ""}`} href={GLASSCO_DEFAULT_APP_ROUTES.ppcDashboard} target="_blank" rel="noopener noreferrer" aria-current={isDashboard ? "page" : undefined} onMouseDown={event => prepareTab(event, "ppcDashboard", "ppc")} onClick={event => prepareTab(event, "ppcDashboard", "ppc")}>PPC Weekly Goals</a>
+    <a className={`glassco-app-tabs__tab${isDashboard ? " active" : ""}`} href={GLASSCO_DEFAULT_APP_ROUTES.ppcDashboard} target="_blank" rel="noopener noreferrer" aria-current={isDashboard ? "page" : undefined} onMouseDown={event => prepareTab(event, "ppcDashboard", "ppc")} onClick={event => prepareTab(event, "ppcDashboard", "ppc")}>Amazon PPC</a>
   </nav>;
 }
 
@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Keyword Research uses the same full-width shell as the dashboard: no Library sidebar.
   const isDashboard = isPpcDashboardPathname(pathname) || isKeywordResearch;
   const isLibrary = pathname === "/library" || pathname.startsWith("/library/");
-  const section = isKeywordResearch ? "Keyword Research" : isDashboard ? "PPC Weekly Goals" : pathname.includes("bookmarks") ? "Bookmarks" : pathname.includes("recent") ? "Recent" : "Team SOP Library";
+  const section = isKeywordResearch ? "Keyword Research" : isDashboard ? "Amazon PPC" : pathname.includes("bookmarks") ? "Bookmarks" : pathname.includes("recent") ? "Recent" : "Team SOP Library";
 
   useEffect(() => {
     const route = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="shell-nav" aria-label="Primary navigation"><Link href="/library" className={`shell-nav-link${!isDashboard ? " active" : ""}`} aria-current={!isDashboard ? "page" : undefined}><Library aria-hidden="true" /><span>Library</span></Link></nav>
     </aside> : null}
     <div className="app-main">
-      <header className="topbar"><div className="breadcrumb"><span>GLASSCO WORKSPACE</span><i>/</i><strong>{section}</strong></div><AppTabs pathname={pathname} /><div className="topbar-actions"><AccountActions /></div></header>
+      <header className="topbar">{isDashboard ? null : <div className="breadcrumb"><span>GLASSCO WORKSPACE</span><i>/</i><strong>{section}</strong></div>}<AppTabs pathname={pathname} /><div className="topbar-actions"><AccountActions /></div></header>
       <main id="main-content" tabIndex={-1}>{children}</main>
     </div>
     {!isLibrary && !isDashboard ? <nav className="mobile-nav" aria-label="Mobile navigation"><Link href="/library"><Library/><span>Library</span></Link></nav> : null}
