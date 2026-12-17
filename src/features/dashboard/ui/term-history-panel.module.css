@@ -35,6 +35,9 @@
 .table tbody th button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .table tbody th button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .amazonLink { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; border-radius: 6px; color: var(--muted); vertical-align: middle; }
+.campaignLink { color: inherit; text-decoration: underline; text-decoration-color: #c8c6c0; text-underline-offset: 3px; }
+.campaignLink:hover { color: #37352f; text-decoration-color: currentColor; }
+.campaignLink:focus-visible { border-radius: 2px; outline: 2px solid #37352f; outline-offset: 2px; }
 .amazonLink:hover { background: #e6e5e1; color: #37352f; }
 .amazonLink:focus-visible { outline: 2px solid #37352f; outline-offset: -2px; }
 .amazonLink svg { width: 14px; height: 14px; }

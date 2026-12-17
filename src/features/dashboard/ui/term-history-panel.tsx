@@ -24,11 +24,14 @@ function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
   if (kind === "str") return "Search terms";
   return /^(exact|phrase|broad)\b/i.test(row.detail) ? "Keywords" : "Auto & other";
 }
-/** ASINs open their product page, everything else an Amazon search. Auto and category targets are not something a shopper can search. */
+/** ASINs open their product page, everything else an Amazon search, without the + of broad match modifiers. Auto and category targets are not something a shopper can search. */
 function amazonUrl(kind: TermHistoryKind, row: TermHistoryRow) {
   const group = rowGroup(kind, row);
   if (group === "Auto & other") return null;
-  return group === "ASINs" ? `https://www.amazon.com/dp/${row.name.toUpperCase()}` : `https://www.amazon.com/s?${new URLSearchParams({ k: row.name })}`;
+  return group === "ASINs" ? `https://www.amazon.com/dp/${row.name.toUpperCase()}` : `https://www.amazon.com/s?${new URLSearchParams({ k: kind === "targets" ? row.name.replace(/\+/g, " ").trim() : row.name })}`;
+}
+function RowDetail({ row: { detail, campaign, campaignUrl } }: { row: TermHistoryRow }) {
+  return <>{detail}{detail && campaign ? " · " : ""}{campaign && campaignUrl ? <a className={s.campaignLink} href={campaignUrl} target="_blank" rel="noopener noreferrer" title="Open campaign in Amazon Ads">{campaign}</a> : campaign}</>;
 }
 type Grain = "daily" | "weekly";
 type Scope = { kind: TermHistoryKind; asin: string; today: string };
@@ -203,7 +206,7 @@ function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, 
     <div className={s.dialog}>
       <button ref={closeButton} type="button" className={ws.planningPopupClose} aria-label="Close performance history" onClick={onClose}><X aria-hidden="true" /></button>
       <header className={s.header}>
-        <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -30)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
+        <div><h3>{row.name}</h3><p><RowDetail row={row} />{row.detail || row.campaign ? " · " : ""}{shortDate(history.slices.at(days / -30)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
         <div className={s.controls}><GrainButtons grain={grain} onChange={onGrain} /><RangeButtons days={days} onChange={onDays} /></div>
       </header>
       <p className={s.compareHint}>Pick up to {MAX_METRICS} metrics; a fourth replaces the first one you picked.{metrics.length > 1 ? " Each metric has its own scale: compare the shape, and point at a date for exact numbers." : ""}</p>
@@ -261,7 +264,7 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
             return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" disabled={key === "trend" && !recent} title={key === "trend" ? active && !sort.descending ? "Sort biggest gains first" : "Sort biggest drops first" : active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: active ? !sort.descending : key !== "trend" })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
           <tbody>{rows.map(({ row, totals, trend }) => { const url = amazonUrl(kind, row); return <Fragment key={row.id}>
-            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail ? <small>{row.detail}</small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
+            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail || row.campaign ? <small><RowDetail row={row} /></small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>

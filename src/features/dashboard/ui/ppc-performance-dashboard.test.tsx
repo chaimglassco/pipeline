@@ -912,10 +912,10 @@ it("refreshes every product at once so switching products needs no new Scale Ins
 
   it("opens search terms from the six-week table and charts the clicked metric for 30 or 60 days", async () => {
     // Values are per day; a totals range covers 30 days.
-    const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string }[]) => {
+    const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string; campaign?: string; campaignUrl?: string }[]) => {
       const part = new URL(String(input), "http://localhost").searchParams.get("part")!;
       const slices = termHistorySlices("2026-08-27", part as "totals"), scale = part === "totals" ? 30 : 1;
-      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales }) => ({ id, name: id, detail, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale), clicks: slices.map(() => scale * 2), impressions: detail.startsWith("auto") ? null : slices.map(() => scale * 100) })) } }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales, ...campaign }) => ({ id, name: id, detail, ...campaign, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale), clicks: slices.map(() => scale * 2), impressions: detail.startsWith("auto") ? null : slices.map(() => scale * 100) })) } }) } as Response;
     };
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/api/dashboard/term-history?")
@@ -972,12 +972,12 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
 
-    vi.mocked(fetch).mockImplementation(async input => historyFor(input, [{ id: "putty", detail: "exact · K", spend: 3, sales: 9 }, { id: "loose-match", detail: "auto · T", spend: 2, sales: 9 }, { id: "B00HCMGOQS", detail: "product · T", spend: 1, sales: 9 }]));
+    vi.mocked(fetch).mockImplementation(async input => historyFor(input, [{ id: "+window+putty", detail: "broad", campaign: "K", campaignUrl: "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", spend: 3, sales: 9 }, { id: "loose-match", detail: "auto · T", spend: 2, sales: 9 }, { id: "B00HCMGOQS", detail: "product · T", spend: 1, sales: 9 }]));
     fireEvent.click(screen.getByRole("button", { name: "Targets" }));
     const targets = screen.getByRole("dialog", { name: "Targets" });
     expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);
-    expect(within(targets).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.amazon.com/s?k=putty", "https://www.amazon.com/dp/B00HCMGOQS"]);
-    for (const [filter, name] of [["Keywords", "putty"], ["ASINs", "B00HCMGOQS"], ["Auto & other", "loose-match"]]) {
+    expect(within(targets).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.amazon.com/s?k=window+putty", "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", "https://www.amazon.com/dp/B00HCMGOQS"]);
+    for (const [filter, name] of [["Keywords", "+window+putty"], ["ASINs", "B00HCMGOQS"], ["Auto & other", "loose-match"]]) {
       fireEvent.click(within(targets).getByRole("button", { name: filter }));
       expect(within(targets).getAllByRole("rowheader")).toHaveLength(1);
       expect(within(targets).getByRole("button", { name })).toBeVisible();

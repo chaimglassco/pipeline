@@ -1,4 +1,5 @@
 import { ScaleInsightsDataError, unwrapScaleInsightsPayload, type ScaleInsightsToolCaller } from "./scale-insights-performance";
+import { amazonCampaignUrl } from "../domain/ppc-audit";
 import { termHistorySlices, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow } from "../domain/term-history";
 
 const TOOLS: Record<TermHistoryKind, string[]> = {
@@ -25,7 +26,7 @@ function describe(kind: TermHistoryKind, metrics: Record<string, unknown>) {
   const name = text(metrics.Keyword) || text(metrics.TargetText);
   const type = text(metrics.MatchType) || text(metrics.TargetType);
   const campaign = text(metrics.CampaignName);
-  return { id: text(metrics.KeywordId) || text(metrics.TargetId) || `${name}|${type}|${campaign}`, name, detail: [type, campaign].filter(Boolean).join(" · ") };
+  return { id: text(metrics.KeywordId) || text(metrics.TargetId) || `${name}|${type}|${campaign}`, name, detail: type, campaign, campaignUrl: amazonCampaignUrl(text(metrics.AdType), text(metrics.CampaignId)) };
 }
 
 export async function loadTermHistory(params: { asin: string; country: string; kind: TermHistoryKind; part: TermHistoryPart; endDate: string }, callTool: ScaleInsightsToolCaller): Promise<TermHistory> {
@@ -42,13 +43,13 @@ export async function loadTermHistory(params: { asin: string; country: string; k
       if (!Array.isArray(payload.opps) || !isRecord(payload.oppMeta)) throw new ScaleInsightsDataError("invalid_response", "Scale Insights did not return the report. Its request limit may be used up; try again later.");
       for (const item of payload.opps) {
         const metrics = isRecord(item) && isRecord(item.metrics) ? item.metrics : {};
-        const { id, name, detail } = describe(params.kind, metrics);
+        const { id, name, ...description } = describe(params.kind, metrics);
         if (!name) continue;
         const spend = amount(metrics.Spend), sales = amount(metrics.Sales), orders = amount(metrics.Orders), clicks = amount(metrics.Clicks);
         const impressions = metrics.Impressions == null ? null : amount(metrics.Impressions);
         if (!spend && !sales && !orders && !clicks && !impressions) continue;
         let row = rows.get(id);
-        if (!row) rows.set(id, row = { id, name, detail, spend: slices.map(() => 0), sales: slices.map(() => 0), orders: slices.map(() => 0), clicks: slices.map(() => 0), impressions: slices.map(() => 0) });
+        if (!row) rows.set(id, row = { id, name, ...description, spend: slices.map(() => 0), sales: slices.map(() => 0), orders: slices.map(() => 0), clicks: slices.map(() => 0), impressions: slices.map(() => 0) });
         row.spend[index] += spend; row.sales[index] += sales; row.orders[index] += orders; row.clicks[index] += clicks;
         if (impressions == null) row.impressions = null;
         else if (row.impressions) row.impressions[index] += impressions;

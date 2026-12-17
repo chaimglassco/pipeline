@@ -40,9 +40,9 @@ it("charts each day, and groups days into Wednesday to Tuesday reporting weeks",
 
 it("lists keywords and product targets as separate rows by ID", async () => {
   const history = await loadTermHistory({ ...params, kind: "targets", part: "totals" }, async tool => reply([{ metrics: tool === "get_keyword_performance"
-    ? { KeywordId: "1", Keyword: "putty", MatchType: "exact", CampaignName: "K", Spend: "$1.00", Sales: "$4.00", Orders: "1", Clicks: "2", Impressions: "50" }
+    ? { KeywordId: "1", Keyword: "putty", MatchType: "exact", CampaignName: "K", AdType: "SP", CampaignId: "454247649860213", Spend: "$1.00", Sales: "$4.00", Orders: "1", Clicks: "2", Impressions: "50" }
     : { TargetId: "2", TargetText: "loose-match", TargetType: "auto", CampaignName: "T", Spend: "$2.00", Sales: "$0.00", Orders: "0", Clicks: "4" } }]));
-  expect(history.rows.map(row => [row.name, row.detail]).sort()).toEqual([["loose-match", "auto · T"], ["putty", "exact · K"]]);
+  expect(history.rows.map(row => [row.name, row.detail, row.campaign, row.campaignUrl]).sort()).toEqual([["loose-match", "auto", "T", null], ["putty", "exact", "K", "https://advertising.amazon.com/cm/sp/campaigns/454247649860213/ad-groups"]]);
   expect(termTotals(history.rows.find(row => row.id === "2")!, 30)).toEqual({ spend: 2, sales: 0, orders: 0, acos: null, clicks: 4, impressions: null });
   expect(termTotals(history.rows.find(row => row.id === "1")!, 60).impressions).toBe(100);
   expect(termPoints([history], "2", "daily")[0]).toMatchObject({ clicks: 4, impressions: null });

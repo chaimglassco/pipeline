@@ -4,8 +4,8 @@ export type TermHistoryKind = "str" | "targets";
 export type TermMetric = "spend" | "sales" | "orders" | "acos" | "impressions" | "clicks";
 /** totals: the older and newer 30 days as two ranges. recent / earlier: each day of the newer / older 30 days. */
 export type TermHistoryPart = "totals" | "recent" | "earlier";
-/** One search term or target, with one value per slice, oldest first. impressions is null when Scale Insights does not report them (product and auto targets). */
-export type TermHistoryRow = { id: string; name: string; detail: string; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null };
+/** One search term or target, with one value per slice, oldest first. impressions is null when Scale Insights does not report them (product and auto targets). Targets carry their match or target type in detail, and their campaign with its Amazon Ads page. */
+export type TermHistoryRow = { id: string; name: string; detail: string; campaign?: string; campaignUrl?: string | null; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null };
 export type TermHistory = { slices: { startDate: string; endDate: string }[]; rows: TermHistoryRow[]; currency: string; dataAsOf: string };
 export type TermPoint = { startDate: string; endDate: string } & Record<TermMetric, number | null>;
 
