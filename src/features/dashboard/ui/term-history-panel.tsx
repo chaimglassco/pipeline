@@ -1,11 +1,13 @@
 "use client";
-import { ArrowDown, ArrowUp, CircleCheck, CircleX, ExternalLink, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, CircleX, ExternalLink, Settings, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
 import { termPoints, termTotals, termTrend, type TermDays, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint, type TermTrend } from "../domain/term-history";
+import { matchesTermRule, readTermRules, saveTermRules } from "../domain/term-rules";
 import { createdTargets, saveCreatedTargets } from "../data/created-targets";
 import { CampaignBuilder } from "./campaign-builder";
+import { TermRulesDialog } from "./term-rules-dialog";
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
@@ -177,7 +179,7 @@ function TargetedMark({ types, created }: { types?: string[]; created?: string }
 }
 
 function FilterSelect<T extends string | number>({ label, value, options, disabled, onChange }: { label: string; value: T; options: (readonly [value: T, text: string])[]; disabled?: boolean; onChange: (value: T) => void }) {
-  return <select className={s.filter} aria-label={label} value={value} disabled={disabled} onChange={event => onChange(options[event.target.selectedIndex][0])}>{options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}</select>;
+  return <select className={s.filter} data-active={value !== options[0][0]} aria-label={label} value={value} disabled={disabled} onChange={event => onChange(options[event.target.selectedIndex][0])}>{options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}</select>;
 }
 
 /** 14 daily sales bars; the older 7 days are paler than the newest 7 they are compared with. */
@@ -250,6 +252,11 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
   // Search terms ticked for new campaigns. A filter never unticks them.
   const [picked, setPicked] = useState<string[]>([]);
   const [building, setBuilding] = useState(false);
+  // Performance rules and the one in use are the same for every product.
+  const [saved, setSaved] = useState(readTermRules);
+  const [editingRules, setEditingRules] = useState(false);
+  const rule = kind === "str" ? saved.rules.find(item => item.id === saved.picked) : undefined;
+  const activeFilters = [filter, targetedFilter, rule?.name ?? "All"].filter(option => option !== "All");
   const [created, setCreated] = useState(() => kind === "str" ? createdTargets(asin) : {});
   function markCreated(terms: string[], skus: string[]) {
     // A file for another product's SKU does not target these terms for this product.
@@ -264,7 +271,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
   const targeting = useTermHistory(scope, history && kind === "str" ? "targeting" : "");
   const targeted = targeting.parts?.[0].targeting;
   const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days), trend: recent && termTrend(recent, row.id) }))
-    .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter)
+    .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter) && (!rule || matchesTermRule(totals, rule))
       // Terms that could not be checked show under All only.
       && (targetedFilter === "All" || (Array.isArray(targeted?.[row.id]) || created[row.id]) && (targeted?.[row.id]?.length || created[row.id] ? "Targeted" : "Not targeted") === targetedFilter))
     .toSorted((a, b) => {
@@ -292,6 +299,8 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
           <FilterSelect label="Show" value={filter} options={FILTERS[kind].map(option => [option, option === "All" ? "All types" : option])} onChange={setFilter} />
           {kind === "str" ? <FilterSelect label="Targeting" value={targetedFilter} disabled={!targeted} options={TARGETED_FILTERS.map(option => [option, option === "All" ? "Any targeting" : option])} onChange={setTargetedFilter} /> : null}
           <FilterSelect label="Date range" value={days} options={([30, 60, 90] as const).map(option => [option, `Last ${option} days`])} onChange={setDays} />
+          {kind === "str" ? <><button type="button" className={s.gear} aria-haspopup="dialog" aria-label="Search term rules" title="Search term rules" onClick={() => setEditingRules(true)}><Settings aria-hidden="true" /></button>
+            <FilterSelect label="Search term rule" value={saved.picked} disabled={!saved.rules.length} options={[["", saved.rules.length ? "No rule" : "No rules yet"], ...saved.rules.map(item => [item.id, item.name] as const)]} onChange={picked => setSaved(saveTermRules({ ...saved, picked }))} /></> : null}
         </div>
       </header>
       {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. A blue check means you made a campaign file for it here and Scale Insights has not reported it yet. Tick search terms to create campaigns for them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
@@ -299,7 +308,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
       {targeting.error ? <LoadError state={targeting} /> : null}
       {state.error ? <LoadError state={state} />
         : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
-        : !rows.length ? <p className={s.message} role="status">No {[filter, targetedFilter].every(option => option === "All") ? title.toLowerCase() : `rows under “${[filter, targetedFilter].filter(option => option !== "All").join("” and “")}”`} with activity in the last {days} days.</p>
+        : !rows.length ? <p className={s.message} role="status">No {activeFilters.length ? `rows under “${activeFilters.join("” and “")}”` : title.toLowerCase()} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
           <thead><tr><th scope="col">{kind === "str" ? <input type="checkbox" className={s.pick} aria-label="Select all search terms shown" checked={shownPicked === rows.length} ref={box => { if (box) box.indeterminate = shownPicked > 0 && shownPicked < rows.length; }} onChange={event => setPicked(event.target.checked ? [...new Set([...picked, ...shownIds])] : picked.filter(id => !shownIds.includes(id)))} /> : null}{noun}</th>{[{ key: "trend" as const, label: "Sales trend" }, ...TABLE_METRICS].map(({ key, label }) => {
             const active = sort.key === key;
@@ -322,7 +331,15 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
     </div>
   </div>
   {/* Escape closes the form only, not the panel under it. */}
-  {building ? <div onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}><CampaignBuilder targets={pickedTargets} onDownload={markCreated} onClose={() => setBuilding(false)} /></div> : null}
+  <div onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
+    {building ? <CampaignBuilder targets={pickedTargets} onDownload={markCreated} onClose={() => setBuilding(false)} /> : null}
+    {editingRules ? <TermRulesDialog rules={saved.rules} onClose={() => setEditingRules(false)} onSave={rules => {
+      // A new rule is used right away.
+      const added = rules.findLast(item => !saved.rules.some(old => old.id === item.id));
+      setSaved(saveTermRules({ rules, picked: added?.id ?? rules.find(item => item.id === saved.picked)?.id ?? "" }));
+      setEditingRules(false);
+    }} /> : null}
+  </div>
   {detail && history ? <TermHistoryDialog scope={scope} row={detail} days={days} grain={grain} history={history} onDays={setDays} onGrain={setGrain} onClose={() => setDetailId(null)} /> : null}
   </>;
 }

@@ -1,0 +1,8 @@
+.form { display: flex; flex-direction: column; min-height: 0; }
+.rule { display: grid; gap: 8px; padding: 12px; border: 1px solid #e9e9e7; border-radius: 8px; }
+.name { display: flex; align-items: center; gap: 8px; }
+.name button { flex: none; }
+.limits, .limits > div { display: grid; grid-template-columns: 1fr 96px 96px; align-items: center; gap: 6px 8px; }
+.limits > div { grid-column: 1 / -1; }
+.limits > span { color: #787774; font-size: 11px; }
+.form .add { display: inline-flex; align-items: center; justify-self: start; gap: 6px; }

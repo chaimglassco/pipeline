@@ -4,6 +4,12 @@
 .range { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .range button { white-space: nowrap; min-height: 30px; padding: 4px 12px; border: 0; background: #fff; color: #37352f; font-size: 12px; font-weight: 600; }
 .filter { min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #37352f; font-size: 12px; font-weight: 600; cursor: pointer; }
+.filter { max-width: 200px; }
+.filter[data-active="true"] { border-color: #37352f; }
+.gear { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #37352f; }
+.gear:hover { background: #f3f3f2; }
+.gear:focus-visible { outline: 2px solid #37352f; outline-offset: 1px; }
+.gear svg { width: 15px; height: 15px; }
 .filter:hover:not(:disabled) { background: #f3f3f2; }
 .filter:disabled { color: var(--muted); cursor: default; }
 .filter:focus-visible { outline: 2px solid #37352f; outline-offset: 1px; }

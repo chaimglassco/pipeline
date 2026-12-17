@@ -985,8 +985,27 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(JSON.parse(localStorage.getItem("glassco.ppcCreatedTargets.v1")!)).toEqual({ B012345678: { "hobby came": "2026-08-29", b00hcmgoqs: "2026-08-29" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Remove blue check" }));
     expect(within(panel).queryAllByRole("rowheader")).toHaveLength(0);
-    fireEvent.click(within(panel).getByRole("button", { name: "Clear" }));
-    expect(within(panel).queryByRole("button", { name: "Create campaign" })).toBeNull();
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Targeting" }), { target: { value: "All" } });
+
+    // A saved performance rule is used at once and stays on when the panel is opened again.
+    const rulePicker = () => screen.getByRole("combobox", { name: "Search term rule" });
+    expect(rulePicker()).toBeDisabled();
+    fireEvent.click(within(panel).getByRole("button", { name: "Search term rules" }));
+    const rules = screen.getByRole("dialog", { name: "Search term rules" });
+    fireEvent.change(within(rules).getByLabelText("Rule name"), { target: { value: "Spend up to 8" } });
+    fireEvent.click(within(rules).getByRole("button", { name: "Save rules" }));
+    expect(within(rules).getByRole("alert")).toHaveTextContent("fill at least one");
+    fireEvent.change(within(rules).getByLabelText("Spend ($) max"), { target: { value: "8" } });
+    fireEvent.click(within(rules).getByRole("button", { name: "Save rules" }));
+    expect(screen.queryByRole("dialog", { name: "Search term rules" })).toBeNull();
+    const shown = () => screen.getAllByRole("rowheader").filter(cell => panel.contains(cell) || cell.closest("[aria-label='Search Terms']")).map(cell => cell.textContent);
+    expect(shown()).toEqual(["b00hcmgoqs", "lead came"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Close Search Terms" }));
+    fireEvent.click(screen.getByRole("button", { name: "STR" }));
+    await waitFor(() => expect(shown()).toEqual(["b00hcmgoqs", "lead came"]));
+    fireEvent.change(rulePicker(), { target: { value: "" } });
+    expect(shown()).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Create campaign" })).toBeNull();
     vi.restoreAllMocks();
   });
 
