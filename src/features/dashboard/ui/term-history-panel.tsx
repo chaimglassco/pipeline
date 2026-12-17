@@ -7,7 +7,16 @@ import { termPoints, termTotals, type TermHistory, type TermHistoryKind, type Te
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
-const METRICS: { key: TermMetric; label: string }[] = [{ key: "spend", label: "Spend" }, { key: "sales", label: "Sales" }, { key: "orders", label: "Orders" }, { key: "acos", label: "ACOS" }];
+// Colors stay with their metric. Checked as a set for color-blind separation.
+const METRICS: { key: TermMetric; label: string; color: string }[] = [
+  { key: "spend", label: "Spend", color: "#257de0" },
+  { key: "sales", label: "Sales", color: "#00b894" },
+  { key: "orders", label: "Orders", color: "#f2a600" },
+  { key: "acos", label: "ACOS", color: "#ec4647" },
+  { key: "impressions", label: "Impressions", color: "#0f4a96" },
+  { key: "clicks", label: "Clicks", color: "#8a1f5c" },
+];
+const TABLE_METRICS = METRICS.slice(0, 4);
 const FILTERS: Record<TermHistoryKind, string[]> = { str: ["All", "Search terms", "ASINs"], targets: ["All", "Keywords", "ASINs", "Auto & other"] };
 function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
   if (/^b0[a-z0-9]{8}$/i.test(row.name)) return "ASINs";
@@ -25,7 +34,7 @@ const shortDate = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "sh
 const pointLabel = ({ startDate, endDate }: { startDate: string; endDate: string }) => startDate === endDate ? shortDate(startDate) : `${shortDate(startDate)} – ${shortDate(endDate)}`;
 function format(metric: TermMetric, value: number | null, currency: string) {
   if (value == null) return "—";
-  if (metric === "orders") return value.toLocaleString("en-US");
+  if (metric === "orders" || metric === "clicks" || metric === "impressions") return value.toLocaleString("en-US");
   if (metric === "acos") return `${value.toFixed(1)}%`;
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
 }
@@ -71,7 +80,22 @@ function LoadError({ state }: { state: ReturnType<typeof useTermHistory> }) {
   return <div className={s.message} role="alert"><span>{state.error}</span>{state.authorizationUrl ? <a href={state.authorizationUrl}>Connect Scale Insights</a> : <button type="button" className={ws.secondaryButton} onClick={state.retry}>Try again</button>}</div>;
 }
 
-const WIDTH = 880, LEFT = 64, RIGHT = 860;
+const WIDTH = 880, HEIGHT = 270, LEFT = 64, TOP = 34, BOTTOM = 234;
+
+/** Smooth line through every point that never rises above or dips below its neighbours (monotone cubic), so zero days stay at zero. */
+function smoothPath(points: [number, number][]) {
+  if (!points.length) return "";
+  const slope = points.slice(1).map(([x, y], index) => (y - points[index][1]) / (x - points[index][0]));
+  const tangent = points.map((_, index) => {
+    const before = slope[index - 1] ?? 0, after = slope[index] ?? 0;
+    return before * after > 0 ? 2 * before * after / (before + after) : 0;
+  });
+  return points.reduce((path, [x, y], index) => {
+    if (!index) return `M${x} ${y}`;
+    const [px, py] = points[index - 1], third = (x - px) / 3;
+    return `${path}C${px + third} ${py + tangent[index - 1] * third} ${x - third} ${y - tangent[index] * third} ${x} ${y}`;
+  }, "");
+}
 
 function HistoryChart({ scope, row, metrics, days, grain }: { scope: Scope; row: TermHistoryRow; metrics: TermMetric[]; days: 30 | 60; grain: Grain }) {
   const state = useTermHistory(scope, days === 30 ? "recent" : "earlier,recent");
@@ -80,44 +104,48 @@ function HistoryChart({ scope, row, metrics, days, grain }: { scope: Scope; row:
   return <HistoryPlot key={`${days}:${grain}`} name={row.name} points={termPoints(state.parts, row.id, grain)} metrics={metrics} days={days} grain={grain} currency={state.parts[0].currency} />;
 }
 
-/** One small plot per metric on a shared timeline. Each keeps its own scale, so Spend stays readable next to Sales. */
+/** All metrics on one chart, each scaled to its own highest point. One or two metrics also get a number axis; more would not fit a shared one. */
 function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: string; points: TermPoint[]; metrics: TermMetric[]; days: 30 | 60; grain: Grain; currency: string }) {
   const [active, setActive] = useState<number | null>(null);
-  const shown = METRICS.filter(item => metrics.includes(item.key));
-  const plotHeight = shown.length === 1 ? 160 : shown.length === 2 ? 110 : 76;
-  const titleHeight = shown.length === 1 ? 14 : 34;
-  const bottomOf = (plot: number) => (plot + 1) * (titleHeight + plotHeight);
-  const bottom = bottomOf(shown.length - 1), height = bottom + 36;
+  const right = metrics.length === 2 ? 816 : 860;
   // About six date labels fit for days, every week fits at 30 days.
   const labelEvery = grain === "daily" ? days / 6 : days / 30;
-  const radius = grain === "weekly" ? 4 : 3.5;
-  const step = (RIGHT - LEFT - 48) / (points.length - 1);
+  const step = (right - LEFT - 48) / (points.length - 1);
   const x = (index: number) => LEFT + 24 + index * step;
+  const lines = METRICS.filter(item => metrics.includes(item.key)).map(item => {
+    const values = points.map(point => point[item.key]);
+    const peak = Math.max(...values.map(value => value ?? 0));
+    const top = item.key === "spend" || item.key === "sales" || item.key === "acos" ? peak || 1 : Math.max(2, Math.ceil(peak / 2) * 2);
+    const y = (value: number) => BOTTOM - value / top * (BOTTOM - TOP);
+    // The line breaks where ACOS has no value (no sales in those days).
+    const runs: [number, number][][] = [[]];
+    values.forEach((value, index) => { if (value == null) runs.push([]); else runs.at(-1)!.push([x(index), y(value)]); });
+    const dots = values.flatMap((value, index) => value != null && (grain === "weekly" || index === active || (values[index - 1] ?? null) == null && (values[index + 1] ?? null) == null) ? [{ index, y: y(value) }] : []);
+    return { ...item, top, y, path: runs.map(smoothPath).join(""), dots };
+  });
   return <div className={s.chart} onMouseLeave={() => setActive(null)}>
-    <svg viewBox={`0 0 ${WIDTH} ${height}`} role="group" aria-label={`${grain === "daily" ? "Daily" : "Weekly"} ${shown.map(item => item.label).join(" and ")} history for ${name}, last ${days} days`}>
-      {active != null ? <line x1={x(active)} x2={x(active)} y1={titleHeight} y2={bottom} className={s.guide} /> : null}
-      {shown.map(({ key, label }, plot) => {
-        const values = points.map(point => point[key]);
-        const peak = Math.max(...values.map(value => value ?? 0));
-        const top = key === "orders" ? Math.max(2, Math.ceil(peak / 2) * 2) : peak || 1;
-        const y = (value: number) => bottomOf(plot) - value / top * plotHeight;
-        // The line breaks where ACOS has no value (no sales in those days).
-        const path = values.map((value, index) => value == null ? "" : `${index === 0 || values[index - 1] == null ? "M" : "L"}${x(index)} ${y(value)}`).join("");
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={`${grain === "daily" ? "Daily" : "Weekly"} ${lines.map(item => item.label).join(" and ")} history for ${name}, last ${days} days`}>
+      {[0, .5, 1].map(share => <line key={share} x1={LEFT} x2={right} y1={BOTTOM - share * (BOTTOM - TOP)} y2={BOTTOM - share * (BOTTOM - TOP)} className={s.grid} />)}
+      {lines.length < 3 ? lines.map(({ key, label, color, top, y }, side) => {
+        const at = side ? right + 8 : LEFT - 8, anchor = side ? "start" : "end";
         return <g key={key}>
-          {shown.length > 1 ? <text x={LEFT} y={y(top) - 12} className={s.plotTitle}>{label}</text> : null}
-          {[0, top / 2, top].map(tick => <g key={tick}><line x1={LEFT} x2={RIGHT} y1={y(tick)} y2={y(tick)} className={s.grid} /><text x={LEFT - 8} y={y(tick) + 4} textAnchor="end">{format(key, tick, currency)}</text></g>)}
-          <path d={path} className={s.line} />
-          {values.map((value, index) => value == null ? null : <circle key={points[index].startDate} cx={x(index)} cy={y(value)} r={active === index ? 6 : radius} className={s.dot} />)}
+          <circle cx={side ? right - 6 : LEFT + 6} cy={12} r={4} fill={color} /><text x={side ? right - 16 : LEFT + 16} y={16} textAnchor={side ? "end" : "start"}>{label}</text>
+          {[0, top / 2, top].map(tick => <text key={tick} x={at} y={y(tick) + 4} textAnchor={anchor}>{format(key, tick, currency)}</text>)}
         </g>;
-      })}
+      }) : null}
+      {active != null ? <line x1={x(active)} x2={x(active)} y1={TOP} y2={BOTTOM} className={s.guide} /> : null}
+      {lines.map(({ key, color, path, dots }) => <g key={key}>
+        <path d={path} stroke={color} className={s.line} />
+        {dots.map(dot => <circle key={dot.index} cx={x(dot.index)} cy={dot.y} r={dot.index === active ? 6 : 4} fill={color} className={s.dot} />)}
+      </g>)}
       {points.map((point, index) => <g key={point.startDate}>
-        {(points.length - 1 - index) % labelEvery === 0 ? <text x={x(index)} y={bottom + 22} textAnchor="middle">{pointLabel(point)}</text> : null}
-        <rect x={x(index) - step / 2} y={0} width={step} height={height} className={s.hit} role="img" tabIndex={0} aria-label={`${pointLabel(point)}: ${shown.map(({ key, label }) => `${label} ${point[key] == null ? "none, no sales" : format(key, point[key], currency)}`).join(", ")}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} />
+        {(points.length - 1 - index) % labelEvery === 0 ? <text x={x(index)} y={BOTTOM + 22} textAnchor="middle">{pointLabel(point)}</text> : null}
+        <rect x={x(index) - step / 2} y={0} width={step} height={HEIGHT} className={s.hit} role="img" tabIndex={0} aria-label={`${pointLabel(point)}: ${lines.map(({ key, label }) => `${label} ${point[key] == null ? "none, no sales" : format(key, point[key], currency)}`).join(", ")}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} />
       </g>)}
     </svg>
     {active != null ? <div className={s.tooltip} data-side={active >= points.length / 2 ? "left" : "right"} style={{ left: `${x(active) / WIDTH * 100}%` }} aria-hidden="true">
       <strong>{pointLabel(points[active])}</strong>
-      <dl>{METRICS.map(item => <div key={item.key} data-active={metrics.includes(item.key)}><dt>{item.label}</dt><dd>{format(item.key, points[active][item.key], currency)}</dd></div>)}</dl>
+      <dl>{METRICS.map(item => <div key={item.key} data-active={metrics.includes(item.key)}><dt><i style={metrics.includes(item.key) ? { background: item.color } : undefined} />{item.label}</dt><dd>{format(item.key, points[active][item.key], currency)}</dd></div>)}</dl>
     </div> : null}
   </div>;
 }
@@ -155,8 +183,8 @@ function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, 
         <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -30)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
         <div className={s.controls}><GrainButtons grain={grain} onChange={onGrain} /><RangeButtons days={days} onChange={onDays} /></div>
       </header>
-      <p className={s.compareHint}>Click metrics to add or remove them from the chart.</p>
-      <div className={s.tiles} role="group" aria-label="Metrics to compare">{METRICS.map(({ key, label }) => <button key={key} type="button" aria-pressed={metrics.includes(key)} onClick={() => toggle(key)}><span>{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
+      <p className={s.compareHint}>Click metrics to add or remove them from the chart.{metrics.length > 1 ? " Each line has its own scale: compare the shape, and point at a date for exact numbers." : ""}</p>
+      <div className={s.tiles} role="group" aria-label="Metrics to compare">{METRICS.map(({ key, label, color }) => <button key={key} type="button" aria-pressed={metrics.includes(key)} disabled={key === "impressions" && totals.impressions == null} title={key === "impressions" && totals.impressions == null ? "Scale Insights does not report impressions for product and auto targets" : undefined} style={metrics.includes(key) ? { borderColor: color, boxShadow: `inset 0 3px 0 ${color}` } : undefined} onClick={() => toggle(key)}><span><i style={{ background: color }} />{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
       <HistoryChart scope={scope} row={row} metrics={metrics} days={days} grain={grain} />
     </div>
   </div>;
@@ -201,12 +229,12 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
         : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
         : !rows.length ? <p className={s.message} role="status">No {filter === "All" ? title.toLowerCase() : `rows under “${filter}”`} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
-          <thead><tr><th scope="col">{noun}</th>{METRICS.map(({ key, label }) => {
+          <thead><tr><th scope="col">{noun}</th>{TABLE_METRICS.map(({ key, label }) => {
             const active = sort.key === key;
             return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" title={active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: !(active && sort.descending) })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
           <tbody>{rows.map(({ row, totals }) => <Fragment key={row.id}>
-            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th>{METRICS.map(({ key, label }) => {
+            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>

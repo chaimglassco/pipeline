@@ -915,7 +915,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string }[]) => {
       const part = new URL(String(input), "http://localhost").searchParams.get("part")!;
       const slices = termHistorySlices("2026-08-27", part as "totals"), scale = part === "totals" ? 30 : 1;
-      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales }) => ({ id, name: id, detail, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale) })) } }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales }) => ({ id, name: id, detail, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale), clicks: slices.map(() => scale * 2), impressions: detail.startsWith("auto") ? null : slices.map(() => scale * 100) })) } }) } as Response;
     };
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/api/dashboard/term-history?")
@@ -936,14 +936,19 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(names()).not.toContain("b00hcmgoqs");
     fireEvent.click(within(panel).getByRole("button", { name: "big term" }));
     const popup = screen.getByRole("dialog", { name: "Performance history for big term" });
-    expect((await within(popup).findByRole("group", { name: "Daily Spend and Sales history for big term, last 30 days" })).querySelectorAll("circle")).toHaveLength(60);
+    expect((await within(popup).findByRole("group", { name: "Daily Spend and Sales history for big term, last 30 days" })).querySelectorAll("path")).toHaveLength(2);
+    fireEvent.click(within(popup).getByRole("button", { name: "Impressions3,000" }));
+    fireEvent.click(within(popup).getByRole("button", { name: "Clicks60" }));
+    expect(within(popup).getByRole("group", { name: "Daily Spend and Sales and Impressions and Clicks history for big term, last 30 days" }).querySelectorAll("path")).toHaveLength(4);
+    fireEvent.click(within(popup).getByRole("button", { name: "Impressions3,000" }));
+    fireEvent.click(within(popup).getByRole("button", { name: "Clicks60" }));
     fireEvent.click(within(popup).getByRole("button", { name: "Spend$300.00" }));
     fireEvent.click(within(popup).getByRole("button", { name: "Sales$1,200.00" }));
     expect(within(popup).getByRole("button", { name: "Sales$1,200.00" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(popup).getByRole("button", { name: "60 Days" }));
-    expect((await within(popup).findByRole("group", { name: "Daily Sales history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(60);
+    expect((await within(popup).findByRole("group", { name: "Daily Sales history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(60);
     fireEvent.click(within(popup).getByRole("button", { name: "Weekly" }));
-    expect((await within(popup).findByRole("group", { name: "Weekly Sales history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(10);
+    expect((await within(popup).findByRole("group", { name: "Weekly Sales history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(10);
     fireEvent.click(within(popup).getByRole("button", { name: "Daily" }));
     fireEvent.click(within(popup).getByRole("button", { name: "30 Days" }));
     fireEvent.keyDown(document.body, { key: "Escape" });
@@ -951,10 +956,10 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(panel).toBeVisible();
     expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Spend", "Sales", "Orders", "ACOS"]);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend $300.00, show history for big term" }));
-    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 30 days" })).querySelectorAll("circle")).toHaveLength(30);
+    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 30 days" })).querySelectorAll("rect")).toHaveLength(30);
     fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));
     expect(within(panel).getByRole("button", { name: "Spend $600.00, show history for big term" })).toBeVisible();
-    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(60);
+    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(60);
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(3);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
@@ -969,7 +974,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
       expect(within(targets).getByRole("button", { name })).toBeVisible();
     }
     fireEvent.click(within(targets).getByRole("button", { name: "loose-match" }));
-    expect(screen.getByRole("dialog", { name: "Performance history for loose-match" })).toBeVisible();
+    expect(within(screen.getByRole("dialog", { name: "Performance history for loose-match" })).getByRole("button", { name: "Impressions—" })).toBeDisabled();
   });
 
   it("imports the Amazon bulk file as the PPC report and says when its ad sales are not final", async () => {

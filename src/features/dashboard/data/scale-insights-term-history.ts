@@ -44,11 +44,14 @@ export async function loadTermHistory(params: { asin: string; country: string; k
         const metrics = isRecord(item) && isRecord(item.metrics) ? item.metrics : {};
         const { id, name, detail } = describe(params.kind, metrics);
         if (!name) continue;
-        const spend = amount(metrics.Spend), sales = amount(metrics.Sales), orders = amount(metrics.Orders);
-        if (!spend && !sales && !orders) continue;
+        const spend = amount(metrics.Spend), sales = amount(metrics.Sales), orders = amount(metrics.Orders), clicks = amount(metrics.Clicks);
+        const impressions = metrics.Impressions == null ? null : amount(metrics.Impressions);
+        if (!spend && !sales && !orders && !clicks && !impressions) continue;
         let row = rows.get(id);
-        if (!row) rows.set(id, row = { id, name, detail, spend: slices.map(() => 0), sales: slices.map(() => 0), orders: slices.map(() => 0) });
-        row.spend[index] += spend; row.sales[index] += sales; row.orders[index] += orders;
+        if (!row) rows.set(id, row = { id, name, detail, spend: slices.map(() => 0), sales: slices.map(() => 0), orders: slices.map(() => 0), clicks: slices.map(() => 0), impressions: slices.map(() => 0) });
+        row.spend[index] += spend; row.sales[index] += sales; row.orders[index] += orders; row.clicks[index] += clicks;
+        if (impressions == null) row.impressions = null;
+        else if (row.impressions) row.impressions[index] += impressions;
       }
       if (isRecord(payload.agg)) currency = text(payload.agg.Currency) || currency;
       dataAsOf ||= text(payload.oppMeta.data_as_of);

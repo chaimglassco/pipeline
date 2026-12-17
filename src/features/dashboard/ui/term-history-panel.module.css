@@ -11,13 +11,14 @@
 .dialog { position: relative; width: min(860px, 100%); max-height: 100%; overflow-y: auto; padding: 48px 24px 24px; border-radius: 10px; background: #fff; box-shadow: 0 16px 48px rgba(15, 15, 15, .22); }
 .dialog h3 { overflow-wrap: anywhere; }
 .compareHint { margin: 16px 0 0; color: var(--muted); font-size: 12px; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 16px; }
+.tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 8px 0 16px; }
 .tiles button { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #37352f; text-align: left; }
 .tiles button:hover { background: #f3f3f2; }
-.tiles button[aria-pressed="true"] { border-color: #37352f; box-shadow: inset 0 0 0 1px #37352f; }
+.tiles button:disabled { background: #f7f6f3; color: var(--muted); cursor: not-allowed; }
+.tiles i, .tooltip i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 .tiles span { color: var(--muted); font-size: 12px; }
 .tiles strong { font-size: 16px; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 .note { margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .message { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 24px 0; font-size: 13px; }
 .message a { text-decoration: underline; }
@@ -42,11 +43,10 @@
 .chart { position: relative; margin-top: 8px; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { fill: var(--muted); font-size: 11px; }
-.chart .plotTitle { fill: #37352f; font-size: 13px; font-weight: 600; }
 .grid { stroke: var(--border); }
 .guide { stroke: #c8c6c0; }
-.line { fill: none; stroke: #37352f; stroke-width: 2; stroke-linejoin: round; }
-.dot { fill: #37352f; stroke: #fbfbfa; stroke-width: 2; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.dot { stroke: #fbfbfa; stroke-width: 2; }
 .hit { fill: transparent; outline: none; }
 .tooltip { position: absolute; top: 8px; z-index: 2; min-width: 150px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; box-shadow: 0 6px 16px rgba(15, 15, 15, .14); pointer-events: none; transform: translateX(12px); }
 .tooltip[data-side="left"] { transform: translateX(calc(-100% - 12px)); }
