@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
-import { termSeries, termTotals, type TermHistory, type TermHistoryKind, type TermHistoryRow, type TermMetric } from "../domain/term-history";
+import { termPoints, termTotals, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint } from "../domain/term-history";
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
@@ -14,13 +14,15 @@ function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
   if (kind === "str") return "Search terms";
   return /^(exact|phrase|broad)\b/i.test(row.detail) ? "Keywords" : "Auto & other";
 }
-type LoadState = { history?: TermHistory; error?: string; authorizationUrl?: string };
+type Grain = "daily" | "weekly";
+type Scope = { kind: TermHistoryKind; asin: string; today: string };
+type LoadState = { key: string; parts?: TermHistory[]; error?: string; authorizationUrl?: string };
 
-// Reopening a panel on the same day reuses the loaded rows instead of spending more Scale Insights requests.
-const loaded = new Map<string, TermHistory>();
+// Each part is requested once per day: reopening a panel or chart reuses it instead of spending more Scale Insights requests.
+const requests = new Map<string, Promise<TermHistory>>();
 
 const shortDate = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-const sliceLabel = (slice: TermHistory["slices"][number]) => `${shortDate(slice.startDate)} – ${shortDate(slice.endDate)}`;
+const pointLabel = ({ startDate, endDate }: { startDate: string; endDate: string }) => startDate === endDate ? shortDate(startDate) : `${shortDate(startDate)} – ${shortDate(endDate)}`;
 function format(metric: TermMetric, value: number | null, currency: string) {
   if (value == null) return "—";
   if (metric === "orders") return value.toLocaleString("en-US");
@@ -35,34 +37,87 @@ function vercelUrl(value: unknown) {
   } catch { return undefined; }
 }
 
-const WIDTH = 880, HEIGHT = 210, LEFT = 64, RIGHT = 860, TOP = 14, BOTTOM = 174;
+async function requestPart({ kind, asin }: Scope, part: TermHistoryPart): Promise<TermHistory> {
+  const response = await fetch(withPpcBasePath(`/api/dashboard/term-history?${new URLSearchParams({ asin, kind, part })}`), { headers: getPipelineAuthorizationHeader(), cache: "no-store" });
+  const body = await response.json().catch(() => null) as { history?: TermHistory; error?: string; authorizationUrl?: string } | null;
+  if (!response.ok || !Array.isArray(body?.history?.rows)) throw Object.assign(new Error(body?.error || "Scale Insights data could not be loaded."), { authorizationUrl: vercelUrl(body?.authorizationUrl) });
+  return body.history;
+}
 
-function HistoryChart({ row, metric, days, history }: { row: TermHistoryRow; metric: TermMetric; days: 30 | 60; history: TermHistory }) {
+function loadPart(scope: Scope, part: TermHistoryPart) {
+  const key = [scope.kind, scope.asin, scope.today, part].join(":");
+  const request = requests.get(key) ?? requestPart(scope, part);
+  requests.set(key, request);
+  request.catch(() => requests.delete(key));
+  return request;
+}
+
+/** `parts` is a comma list, oldest first. */
+function useTermHistory({ kind, asin, today }: Scope, parts: string) {
+  const [attempt, setAttempt] = useState(0);
+  const key = [kind, asin, today, parts, attempt].join(":");
+  const [state, setState] = useState<LoadState>({ key });
+  useEffect(() => {
+    let current = true;
+    Promise.all(parts.split(",").map(part => loadPart({ kind, asin, today }, part as TermHistoryPart)))
+      .then(loaded => { if (current) setState({ key, parts: loaded }); })
+      .catch((error: Error & { authorizationUrl?: string }) => { if (current) setState({ key, error: error.message, authorizationUrl: error.authorizationUrl }); });
+    return () => { current = false; };
+  }, [asin, key, kind, parts, today]);
+  return { ...(state.key === key ? state : { key } as LoadState), retry: () => setAttempt(value => value + 1) };
+}
+
+function LoadError({ state }: { state: ReturnType<typeof useTermHistory> }) {
+  return <div className={s.message} role="alert"><span>{state.error}</span>{state.authorizationUrl ? <a href={state.authorizationUrl}>Connect Scale Insights</a> : <button type="button" className={ws.secondaryButton} onClick={state.retry}>Try again</button>}</div>;
+}
+
+const WIDTH = 880, LEFT = 64, RIGHT = 860;
+
+function HistoryChart({ scope, row, metrics, days, grain }: { scope: Scope; row: TermHistoryRow; metrics: TermMetric[]; days: 30 | 60; grain: Grain }) {
+  const state = useTermHistory(scope, days === 30 ? "recent" : "earlier,recent");
+  if (state.error) return <LoadError state={state} />;
+  if (!state.parts) return <p className={s.chartLoading} role="status">Loading daily numbers from Scale Insights. The first chart can take up to a minute; the next ones open at once…</p>;
+  return <HistoryPlot key={`${days}:${grain}`} name={row.name} points={termPoints(state.parts, row.id, grain)} metrics={metrics} days={days} grain={grain} currency={state.parts[0].currency} />;
+}
+
+/** One small plot per metric on a shared timeline. Each keeps its own scale, so Spend stays readable next to Sales. */
+function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: string; points: TermPoint[]; metrics: TermMetric[]; days: 30 | 60; grain: Grain; currency: string }) {
   const [active, setActive] = useState<number | null>(null);
-  const values = termSeries(row, metric, days);
-  const slices = history.slices.slice(-values.length);
-  const peak = Math.max(...values.map(value => value ?? 0));
-  const top = metric === "orders" ? Math.max(2, Math.ceil(peak / 2) * 2) : peak || 1;
-  const label = METRICS.find(item => item.key === metric)!.label;
-  const x = (index: number) => LEFT + 24 + index * (RIGHT - LEFT - 48) / (values.length - 1);
-  const y = (value: number) => BOTTOM - value / top * (BOTTOM - TOP);
-  const step = (RIGHT - LEFT - 48) / (values.length - 1);
-  // The line breaks where ACOS has no value (no sales in those days).
-  const path = values.map((value, index) => value == null ? "" : `${index === 0 || values[index - 1] == null ? "M" : "L"}${x(index)} ${y(value)}`).join("");
+  const shown = METRICS.filter(item => metrics.includes(item.key));
+  const plotHeight = shown.length === 1 ? 160 : shown.length === 2 ? 110 : 76;
+  const titleHeight = shown.length === 1 ? 14 : 34;
+  const bottomOf = (plot: number) => (plot + 1) * (titleHeight + plotHeight);
+  const bottom = bottomOf(shown.length - 1), height = bottom + 36;
+  // About six date labels fit for days, every week fits at 30 days.
+  const labelEvery = grain === "daily" ? days / 6 : days / 30;
+  const radius = grain === "weekly" ? 4 : 3.5;
+  const step = (RIGHT - LEFT - 48) / (points.length - 1);
+  const x = (index: number) => LEFT + 24 + index * step;
   return <div className={s.chart} onMouseLeave={() => setActive(null)}>
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={`${label} history for ${row.name}, last ${days} days`}>
-      {[0, top / 2, top].map(tick => <g key={tick}><line x1={LEFT} x2={RIGHT} y1={y(tick)} y2={y(tick)} className={s.grid} /><text x={LEFT - 8} y={y(tick) + 4} textAnchor="end">{format(metric, tick, history.currency)}</text></g>)}
-      {active != null ? <line x1={x(active)} x2={x(active)} y1={TOP} y2={BOTTOM} className={s.guide} /> : null}
-      <path d={path} className={s.line} />
-      {values.map((value, index) => <g key={slices[index].startDate}>
-        {value == null ? null : <circle cx={x(index)} cy={y(value)} r={active === index ? 6 : 4} className={s.dot} />}
-        {(values.length - 1 - index) % (days / 30) === 0 ? <text x={x(index)} y={BOTTOM + 22} textAnchor="middle">{sliceLabel(slices[index])}</text> : null}
-        <rect x={x(index) - step / 2} y={0} width={step} height={HEIGHT} className={s.hit} role="img" tabIndex={0} aria-label={`${sliceLabel(slices[index])}: ${label} ${value == null ? "none, no sales" : format(metric, value, history.currency)}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} />
+    <svg viewBox={`0 0 ${WIDTH} ${height}`} role="group" aria-label={`${grain === "daily" ? "Daily" : "Weekly"} ${shown.map(item => item.label).join(" and ")} history for ${name}, last ${days} days`}>
+      {active != null ? <line x1={x(active)} x2={x(active)} y1={titleHeight} y2={bottom} className={s.guide} /> : null}
+      {shown.map(({ key, label }, plot) => {
+        const values = points.map(point => point[key]);
+        const peak = Math.max(...values.map(value => value ?? 0));
+        const top = key === "orders" ? Math.max(2, Math.ceil(peak / 2) * 2) : peak || 1;
+        const y = (value: number) => bottomOf(plot) - value / top * plotHeight;
+        // The line breaks where ACOS has no value (no sales in those days).
+        const path = values.map((value, index) => value == null ? "" : `${index === 0 || values[index - 1] == null ? "M" : "L"}${x(index)} ${y(value)}`).join("");
+        return <g key={key}>
+          {shown.length > 1 ? <text x={LEFT} y={y(top) - 12} className={s.plotTitle}>{label}</text> : null}
+          {[0, top / 2, top].map(tick => <g key={tick}><line x1={LEFT} x2={RIGHT} y1={y(tick)} y2={y(tick)} className={s.grid} /><text x={LEFT - 8} y={y(tick) + 4} textAnchor="end">{format(key, tick, currency)}</text></g>)}
+          <path d={path} className={s.line} />
+          {values.map((value, index) => value == null ? null : <circle key={points[index].startDate} cx={x(index)} cy={y(value)} r={active === index ? 6 : radius} className={s.dot} />)}
+        </g>;
+      })}
+      {points.map((point, index) => <g key={point.startDate}>
+        {(points.length - 1 - index) % labelEvery === 0 ? <text x={x(index)} y={bottom + 22} textAnchor="middle">{pointLabel(point)}</text> : null}
+        <rect x={x(index) - step / 2} y={0} width={step} height={height} className={s.hit} role="img" tabIndex={0} aria-label={`${pointLabel(point)}: ${shown.map(({ key, label }) => `${label} ${point[key] == null ? "none, no sales" : format(key, point[key], currency)}`).join(", ")}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} />
       </g>)}
     </svg>
-    {active != null ? <div className={s.tooltip} data-side={active >= values.length / 2 ? "left" : "right"} style={{ left: `${x(active) / WIDTH * 100}%` }} aria-hidden="true">
-      <strong>{sliceLabel(slices[active])}</strong>
-      <dl>{METRICS.map(item => <div key={item.key} data-active={item.key === metric}><dt>{item.label}</dt><dd>{format(item.key, termSeries(row, item.key, days)[active], history.currency)}</dd></div>)}</dl>
+    {active != null ? <div className={s.tooltip} data-side={active >= points.length / 2 ? "left" : "right"} style={{ left: `${x(active) / WIDTH * 100}%` }} aria-hidden="true">
+      <strong>{pointLabel(points[active])}</strong>
+      <dl>{METRICS.map(item => <div key={item.key} data-active={metrics.includes(item.key)}><dt>{item.label}</dt><dd>{format(item.key, points[active][item.key], currency)}</dd></div>)}</dl>
     </div> : null}
   </div>;
 }
@@ -71,8 +126,14 @@ function RangeButtons({ days, onChange }: { days: 30 | 60; onChange: (days: 30 |
   return <div className={s.range} role="group" aria-label="Date range">{([30, 60] as const).map(option => <button key={option} type="button" aria-pressed={days === option} onClick={() => onChange(option)}>{option} Days</button>)}</div>;
 }
 
-function TermHistoryDialog({ row, days, history, onDays, onClose }: { row: TermHistoryRow; days: 30 | 60; history: TermHistory; onDays: (days: 30 | 60) => void; onClose: () => void }) {
-  const [metric, setMetric] = useState<TermMetric>("spend");
+function GrainButtons({ grain, onChange }: { grain: Grain; onChange: (grain: Grain) => void }) {
+  return <div className={s.range} role="group" aria-label="Chart steps">{(["daily", "weekly"] as const).map(option => <button key={option} type="button" aria-pressed={grain === option} onClick={() => onChange(option)}>{option === "daily" ? "Daily" : "Weekly"}</button>)}</div>;
+}
+
+function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, onClose }: { scope: Scope; row: TermHistoryRow; days: 30 | 60; grain: Grain; history: TermHistory; onGrain: (grain: Grain) => void; onDays: (days: 30 | 60) => void; onClose: () => void }) {
+  const [metrics, setMetrics] = useState<TermMetric[]>(["spend", "sales"]);
+  // At least one metric stays selected, so the chart is never empty.
+  const toggle = (key: TermMetric) => setMetrics(current => !current.includes(key) ? [...current, key] : current.length > 1 ? current.filter(item => item !== key) : current);
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   const totals = termTotals(row, days);
@@ -91,11 +152,12 @@ function TermHistoryDialog({ row, days, history, onDays, onClose }: { row: TermH
     <div className={s.dialog}>
       <button ref={closeButton} type="button" className={ws.planningPopupClose} aria-label="Close performance history" onClick={onClose}><X aria-hidden="true" /></button>
       <header className={s.header}>
-        <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -5)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
-        <RangeButtons days={days} onChange={onDays} />
+        <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -30)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
+        <div className={s.controls}><GrainButtons grain={grain} onChange={onGrain} /><RangeButtons days={days} onChange={onDays} /></div>
       </header>
-      <div className={s.tiles} role="group" aria-label="Metric">{METRICS.map(({ key, label }) => <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}><span>{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
-      <HistoryChart row={row} metric={metric} days={days} history={history} />
+      <p className={s.compareHint}>Click metrics to add or remove them from the chart.</p>
+      <div className={s.tiles} role="group" aria-label="Metrics to compare">{METRICS.map(({ key, label }) => <button key={key} type="button" aria-pressed={metrics.includes(key)} onClick={() => toggle(key)}><span>{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
+      <HistoryChart scope={scope} row={row} metrics={metrics} days={days} grain={grain} />
     </div>
   </div>;
 }
@@ -103,9 +165,9 @@ function TermHistoryDialog({ row, days, history, onDays, onClose }: { row: TermH
 export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { kind: TermHistoryKind; asin: string; productName: string; today: string; onClose: () => void }) {
   const title = kind === "str" ? "Search Terms" : "Targets";
   const noun = kind === "str" ? "Search term" : "Target";
-  const cacheKey = `${kind}:${asin}:${today}`;
-  const [state, setState] = useState<LoadState>({ history: loaded.get(cacheKey) });
-  const [attempt, setAttempt] = useState(0);
+  const scope = { kind, asin, today };
+  const state = useTermHistory(scope, "totals");
+  const [grain, setGrain] = useState<Grain>("daily");
   const [days, setDays] = useState<30 | 60>(30);
   const [open, setOpen] = useState<{ id: string; metric: TermMetric } | null>(null);
 
@@ -113,25 +175,7 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
   const [sort, setSort] = useState<{ key: TermMetric; descending: boolean }>({ key: "spend", descending: true });
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (loaded.has(cacheKey)) return;
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch(withPpcBasePath(`/api/dashboard/term-history?${new URLSearchParams({ asin, kind })}`), { headers: getPipelineAuthorizationHeader(), cache: "no-store", signal: controller.signal });
-        const body = await response.json().catch(() => null) as { history?: TermHistory; error?: string; authorizationUrl?: string } | null;
-        if (controller.signal.aborted) return;
-        if (!response.ok || !Array.isArray(body?.history?.rows)) { setState({ error: body?.error || `${title} could not be loaded.`, authorizationUrl: vercelUrl(body?.authorizationUrl) }); return; }
-        loaded.set(cacheKey, body.history);
-        setState({ history: body.history });
-      } catch {
-        if (!controller.signal.aborted) setState({ error: `${title} could not be loaded. Check your connection and try again.` });
-      }
-    })();
-    return () => controller.abort();
-  }, [asin, attempt, cacheKey, kind, title]);
-
-  const { history } = state;
+  const history = state.parts?.[0];
   const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days) }))
     .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter))
     .toSorted((a, b) => {
@@ -146,15 +190,15 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
     <div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}>
       <button type="button" className={ws.planningPopupClose} aria-label={`Close ${title}`} autoFocus onClick={onClose}><X aria-hidden="true" /></button>
       <header className={s.header}>
-        <div><h3>{title}</h3><p>{productName}{history ? ` · ${shortDate(history.slices.at(days / -5)!.startDate)} – ${shortDate(history.slices.at(-1)!.endDate)} · ${rows.length} ${rows.length === 1 ? "row" : "rows"}` : ""}</p></div>
+        <div><h3>{title}</h3><p>{productName}{history ? ` · ${shortDate(history.slices.at(days / -30)!.startDate)} – ${shortDate(history.slices.at(-1)!.endDate)} · ${rows.length} ${rows.length === 1 ? "row" : "rows"}` : ""}</p></div>
         <div className={s.controls}>
           <div className={s.range} role="group" aria-label="Show">{FILTERS[kind].map(option => <button key={option} type="button" aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}</div>
           <RangeButtons days={days} onChange={setDays} />
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. History runs in 5-day steps. Sales from the last 7 days can still grow.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
-      {state.error ? <div className={s.message} role="alert"><span>{state.error}</span>{state.authorizationUrl ? <a href={state.authorizationUrl}>Connect Scale Insights</a> : <button type="button" className={ws.secondaryButton} onClick={() => { setState({}); setAttempt(value => value + 1); }}>Try again</button>}</div>
-        : !history ? <p className={s.message} role="status">Loading 60 days from Scale Insights. This can take up to a minute…</p>
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {state.error ? <LoadError state={state} />
+        : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
         : !rows.length ? <p className={s.message} role="status">No {filter === "All" ? title.toLowerCase() : `rows under “${filter}”`} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
           <thead><tr><th scope="col">{noun}</th>{METRICS.map(({ key, label }) => {
@@ -166,11 +210,11 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>
-            {open?.id === row.id ? <tr><td colSpan={5} className={s.chartCell}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><HistoryChart row={row} metric={open.metric} days={days} history={history} /></td></tr> : null}
+            {open?.id === row.id ? <tr><td colSpan={5} className={s.chartCell}><div className={s.chartHeading}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><GrainButtons grain={grain} onChange={setGrain} /></div><HistoryChart scope={scope} row={row} metrics={[open.metric]} days={days} grain={grain} /></td></tr> : null}
           </Fragment>)}</tbody>
         </table>}
     </div>
   </div>
-  {detail && history ? <TermHistoryDialog row={detail} days={days} history={history} onDays={setDays} onClose={() => setDetailId(null)} /> : null}
+  {detail && history ? <TermHistoryDialog scope={scope} row={detail} days={days} grain={grain} history={history} onDays={setDays} onGrain={setGrain} onClose={() => setDetailId(null)} /> : null}
   </>;
 }

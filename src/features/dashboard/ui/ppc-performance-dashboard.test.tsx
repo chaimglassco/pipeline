@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workbook } from "exceljs";
 import { PPC_DASHBOARD_CATALOG_STORAGE_KEY } from "../domain/ppc-dashboard-catalog";
 import { PPC_DASHBOARD_STORAGE_KEY, addDaysIso, createWeeklyPpcReport } from "../domain/ppc-dashboard-state";
+import { termHistorySlices } from "../domain/term-history";
 import { PPC_PERFORMANCE_CACHE_KEY } from "../domain/ppc-performance-cache";
 import { PPC_WORKSPACE_SELECTION_KEY } from "../domain/ppc-workspace-selection";
 import { attachDashboardStorage, SharedDashboardStorage, type DashboardResponses } from "../state/shared-dashboard-client";
@@ -910,11 +911,15 @@ it("refreshes every product at once so switching products needs no new Scale Ins
   });
 
   it("opens search terms from the six-week table and charts the clicked metric for 30 or 60 days", async () => {
-    const slices = Array.from({ length: 12 }, (_, index) => ({ startDate: addDaysIso("2026-06-29", index * 5), endDate: addDaysIso("2026-07-03", index * 5) }));
-    const row = (id: string, spend: number[]) => ({ id, name: id, detail: "", spend, sales: spend.map(value => value * 4), orders: spend.map(() => 1) });
+    // Values are per day; a totals range covers 30 days.
+    const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string }[]) => {
+      const part = new URL(String(input), "http://localhost").searchParams.get("part")!;
+      const slices = termHistorySlices("2026-08-27", part as "totals"), scale = part === "totals" ? 30 : 1;
+      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales }) => ({ id, name: id, detail, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale) })) } }) } as Response;
+    };
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/api/dashboard/term-history?")
-      ? { ok: true, status: 200, json: async () => ({ history: { slices, rows: [row("small term", Array(12).fill(1)), row("big term", Array(12).fill(10)), { ...row("b00hcmgoqs", Array(12).fill(5)), sales: Array(12).fill(0) }], currency: "USD", dataAsOf: "" } }) } as Response
+      ? historyFor(input, [{ id: "small term", spend: 1, sales: 4 }, { id: "big term", spend: 10, sales: 40 }, { id: "b00hcmgoqs", spend: 5, sales: 0 }])
       : original(input, init));
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     fireEvent.click(await screen.findByRole("button", { name: "STR" }));
@@ -931,25 +936,30 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(names()).not.toContain("b00hcmgoqs");
     fireEvent.click(within(panel).getByRole("button", { name: "big term" }));
     const popup = screen.getByRole("dialog", { name: "Performance history for big term" });
-    fireEvent.click(within(popup).getByRole("button", { name: "Sales$240.00" }));
+    expect((await within(popup).findByRole("group", { name: "Daily Spend and Sales history for big term, last 30 days" })).querySelectorAll("circle")).toHaveLength(60);
+    fireEvent.click(within(popup).getByRole("button", { name: "Spend$300.00" }));
+    fireEvent.click(within(popup).getByRole("button", { name: "Sales$1,200.00" }));
+    expect(within(popup).getByRole("button", { name: "Sales$1,200.00" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(popup).getByRole("button", { name: "60 Days" }));
-    expect(within(popup).getByRole("group", { name: "Sales history for big term, last 60 days" }).querySelectorAll("circle")).toHaveLength(12);
+    expect((await within(popup).findByRole("group", { name: "Daily Sales history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(60);
+    fireEvent.click(within(popup).getByRole("button", { name: "Weekly" }));
+    expect((await within(popup).findByRole("group", { name: "Weekly Sales history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(10);
+    fireEvent.click(within(popup).getByRole("button", { name: "Daily" }));
     fireEvent.click(within(popup).getByRole("button", { name: "30 Days" }));
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Performance history for big term" })).toBeNull();
     expect(panel).toBeVisible();
     expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Spend", "Sales", "Orders", "ACOS"]);
-    fireEvent.click(within(panel).getByRole("button", { name: "Spend $60.00, show history for big term" }));
-    expect(within(panel).getByRole("group", { name: "Spend history for big term, last 30 days" }).querySelectorAll("circle")).toHaveLength(6);
+    fireEvent.click(within(panel).getByRole("button", { name: "Spend $300.00, show history for big term" }));
+    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 30 days" })).querySelectorAll("circle")).toHaveLength(30);
     fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));
-    expect(within(panel).getByRole("button", { name: "Spend $120.00, show history for big term" })).toBeVisible();
-    expect(within(panel).getByRole("group", { name: "Spend history for big term, last 60 days" }).querySelectorAll("circle")).toHaveLength(12);
+    expect(within(panel).getByRole("button", { name: "Spend $600.00, show history for big term" })).toBeVisible();
+    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("circle")).toHaveLength(60);
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(3);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
 
-    vi.mocked(fetch).mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ history: { slices, rows: [
-      { ...row("putty", Array(12).fill(3)), detail: "exact · K" }, { ...row("loose-match", Array(12).fill(2)), detail: "auto · T" }, { ...row("B00HCMGOQS", Array(12).fill(1)), detail: "product · T" },
-    ], currency: "USD", dataAsOf: "" } }) }) as Response);
+    vi.mocked(fetch).mockImplementation(async input => historyFor(input, [{ id: "putty", detail: "exact · K", spend: 3, sales: 9 }, { id: "loose-match", detail: "auto · T", spend: 2, sales: 9 }, { id: "B00HCMGOQS", detail: "product · T", spend: 1, sales: 9 }]));
     fireEvent.click(screen.getByRole("button", { name: "Targets" }));
     const targets = screen.getByRole("dialog", { name: "Targets" });
     expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);

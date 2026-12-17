@@ -1,5 +1,5 @@
 import { ScaleInsightsDataError, unwrapScaleInsightsPayload, type ScaleInsightsToolCaller } from "./scale-insights-performance";
-import { termHistorySlices, type TermHistory, type TermHistoryKind, type TermHistoryRow } from "../domain/term-history";
+import { termHistorySlices, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow } from "../domain/term-history";
 
 const TOOLS: Record<TermHistoryKind, string[]> = {
   str: ["get_search_term_performance"],
@@ -28,8 +28,8 @@ function describe(kind: TermHistoryKind, metrics: Record<string, unknown>) {
   return { id: text(metrics.KeywordId) || text(metrics.TargetId) || `${name}|${type}|${campaign}`, name, detail: [type, campaign].filter(Boolean).join(" · ") };
 }
 
-export async function loadTermHistory(params: { asin: string; country: string; kind: TermHistoryKind; endDate: string }, callTool: ScaleInsightsToolCaller): Promise<TermHistory> {
-  const slices = termHistorySlices(params.endDate);
+export async function loadTermHistory(params: { asin: string; country: string; kind: TermHistoryKind; part: TermHistoryPart; endDate: string }, callTool: ScaleInsightsToolCaller): Promise<TermHistory> {
+  const slices = termHistorySlices(params.endDate, params.part);
   const rows = new Map<string, TermHistoryRow>();
   let currency = "USD", dataAsOf = "";
 
