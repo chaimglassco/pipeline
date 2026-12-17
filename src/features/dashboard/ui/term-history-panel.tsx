@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
-import { termPoints, termTotals, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint } from "../domain/term-history";
+import { termPoints, termTotals, termTrend, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint, type TermTrend } from "../domain/term-history";
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
@@ -62,12 +62,13 @@ function loadPart(scope: Scope, part: TermHistoryPart) {
   return request;
 }
 
-/** `parts` is a comma list, oldest first. */
+/** `parts` is a comma list, oldest first. Nothing loads while it is empty. */
 function useTermHistory({ kind, asin, today }: Scope, parts: string) {
   const [attempt, setAttempt] = useState(0);
   const key = [kind, asin, today, parts, attempt].join(":");
   const [state, setState] = useState<LoadState>({ key });
   useEffect(() => {
+    if (!parts) return;
     let current = true;
     Promise.all(parts.split(",").map(part => loadPart({ kind, asin, today }, part as TermHistoryPart)))
       .then(loaded => { if (current) setState({ key, parts: loaded }); })
@@ -152,6 +153,20 @@ function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: s
   </div>;
 }
 
+/** 14 daily sales bars; the older 7 days are paler than the newest 7 they are compared with. */
+function TrendCell({ trend, currency }: { trend: TermTrend; currency: string }) {
+  const { sales, last, previous, change, direction } = trend, peak = Math.max(...sales);
+  const text = change == null ? "—" : change === Infinity ? "New" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}%`;
+  const summary = `Sales last 7 days ${format("sales", last, currency)}, previous 7 days ${format("sales", previous, currency)}${change == null ? ". Too few orders to call a trend" : ""}`;
+  return <div className={s.trend} data-direction={direction} title={summary}>
+    <svg viewBox="0 0 83 24" role="img" aria-label={summary}>{sales.map((value, index) => {
+      const height = value > 0 ? Math.max(2, value / peak * 24) : 1;
+      return <rect key={index} x={index * 6} y={24 - height} width={5} height={height} rx={Math.min(1, height / 2)} opacity={index < 7 ? .45 : 1} />;
+    })}</svg>
+    <span>{text}</span>
+  </div>;
+}
+
 function RangeButtons({ days, onChange }: { days: 30 | 60; onChange: (days: 30 | 60) => void }) {
   return <div className={s.range} role="group" aria-label="Date range">{([30, 60] as const).map(option => <button key={option} type="button" aria-pressed={days === option} onClick={() => onChange(option)}>{option} Days</button>)}</div>;
 }
@@ -202,15 +217,18 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
   const [open, setOpen] = useState<{ id: string; metric: TermMetric } | null>(null);
 
   const [filter, setFilter] = useState("All");
-  const [sort, setSort] = useState<{ key: TermMetric; descending: boolean }>({ key: "spend", descending: true });
+  const [sort, setSort] = useState<{ key: TermMetric | "trend"; descending: boolean }>({ key: "spend", descending: true });
   const [detailId, setDetailId] = useState<string | null>(null);
 
   const history = state.parts?.[0];
-  const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days) }))
+  // Daily sales take longer, so they load after the table is up and fill in the trend column.
+  const daily = useTermHistory(scope, history ? "recent" : "");
+  const recent = daily.parts?.[0];
+  const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days), trend: recent && termTrend(recent, row.id) }))
     .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter))
     .toSorted((a, b) => {
-      const first = a.totals[sort.key], second = b.totals[sort.key];
-      // Rows without an ACOS (no sales) stay last in both directions.
+      const [first, second] = [a, b].map(item => sort.key === "trend" ? item.trend?.change : item.totals[sort.key]);
+      // Rows without an ACOS (no sales) or a trend (few orders) stay last in both directions.
       if (first == null || second == null) return Number(first == null) - Number(second == null) || b.totals.spend! - a.totals.spend!;
       return (sort.descending ? second - first : first - second) || b.totals.spend! - a.totals.spend! || a.row.name.localeCompare(b.row.name);
     });
@@ -226,21 +244,22 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
           <RangeButtons days={days} onChange={setDays} />
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {daily.error ? <LoadError state={daily} /> : null}
       {state.error ? <LoadError state={state} />
         : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
         : !rows.length ? <p className={s.message} role="status">No {filter === "All" ? title.toLowerCase() : `rows under “${filter}”`} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
-          <thead><tr><th scope="col">{noun}</th>{TABLE_METRICS.map(({ key, label }) => {
+          <thead><tr><th scope="col">{noun}</th>{[{ key: "trend" as const, label: "Sales trend" }, ...TABLE_METRICS].map(({ key, label }) => {
             const active = sort.key === key;
-            return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" title={active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: !(active && sort.descending) })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
+            return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" disabled={key === "trend" && !recent} title={key === "trend" ? active && !sort.descending ? "Sort biggest gains first" : "Sort biggest drops first" : active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: active ? !sort.descending : key !== "trend" })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
-          <tbody>{rows.map(({ row, totals }) => <Fragment key={row.id}>
-            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th>{TABLE_METRICS.map(({ key, label }) => {
+          <tbody>{rows.map(({ row, totals, trend }) => <Fragment key={row.id}>
+            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>
-            {open?.id === row.id ? <tr><td colSpan={5} className={s.chartCell}><div className={s.chartHeading}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><GrainButtons grain={grain} onChange={setGrain} /></div><HistoryChart scope={scope} row={row} metrics={[open.metric]} days={days} grain={grain} /></td></tr> : null}
+            {open?.id === row.id ? <tr><td colSpan={6} className={s.chartCell}><div className={s.chartHeading}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><GrainButtons grain={grain} onChange={setGrain} /></div><HistoryChart scope={scope} row={row} metrics={[open.metric]} days={days} grain={grain} /></td></tr> : null}
           </Fragment>)}</tbody>
         </table>}
     </div>

@@ -26,6 +26,17 @@ export function termTotals(row: TermHistoryRow, days: 30 | 60) {
   return metrics({ spend: sum(row.spend), sales: sum(row.sales), orders: sum(row.orders), clicks: sum(row.clicks), impressions: row.impressions && sum(row.impressions) });
 }
 
+export type TermTrend = { sales: number[]; last: number; previous: number; change: number | null; direction: "up" | "down" | "flat" };
+/** Sales of the newest 7 days against the 7 before, from the "recent" part. change is a whole percent: null below 3 orders in the 14 days, Infinity when sales started from zero. */
+export function termTrend(recent: TermHistory, id: string): TermTrend {
+  const row = recent.rows.find(candidate => candidate.id === id);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  const sales = row?.sales.slice(-14) ?? Array<number>(14).fill(0);
+  const previous = sum(sales.slice(0, 7)), last = sum(sales.slice(7));
+  const change = sum(row?.orders.slice(-14) ?? []) < 3 || !(previous || last) ? null : previous ? Math.round((last / previous - 1) * 100) : Infinity;
+  return { sales, last, previous, change, direction: change == null || Math.abs(change) < 20 ? "flat" : change > 0 ? "up" : "down" };
+}
+
 /** Chart points for one row from its daily parts, oldest part first. Weekly uses the app's reporting weeks; the first and last can be shorter. */
 export function termPoints(parts: TermHistory[], id: string, grain: "daily" | "weekly"): TermPoint[] {
   const groups = new Map<string, { startDate: string; endDate: string } & Sums>();

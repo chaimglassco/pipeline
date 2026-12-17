@@ -925,6 +925,8 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.click(await screen.findByRole("button", { name: "STR" }));
     const panel = screen.getByRole("dialog", { name: "Search Terms" });
     expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "b00hcmgoqs", "small term"]);
+    expect(await within(panel).findAllByRole("img", { name: /^Sales last 7 days/ })).toHaveLength(3);
+    expect(within(panel).getByRole("img", { name: "Sales last 7 days $280.00, previous 7 days $280.00" })).toBeVisible();
     const names = () => within(panel).getAllByRole("rowheader").map(cell => cell.textContent);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend" }));
     expect(names()).toEqual(["small term", "b00hcmgoqs", "big term"]);
@@ -956,7 +958,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Performance history for big term" })).toBeNull();
     expect(panel).toBeVisible();
-    expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Spend", "Sales", "Orders", "ACOS"]);
+    expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Sales trend", "Spend", "Sales", "Orders", "ACOS"]);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend $300.00, show history for big term" }));
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 30 days" })).querySelectorAll("rect")).toHaveLength(30);
     fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));

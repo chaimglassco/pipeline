@@ -38,6 +38,14 @@
 .table td button { width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: #37352f; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .table td button:hover { background: #e6e5e1; }
 .table td button[aria-expanded="true"] { background: #37352f; color: #fff; }
+.trend { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 8px; color: #37352f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trend svg { flex: none; width: 83px; height: 24px; fill: #a8a69f; }
+.trend[data-direction="up"] svg { fill: #257de0; }
+.trend[data-direction="down"] svg { fill: #ec4647; }
+.trend span { min-width: 44px; }
+.trend[data-direction="flat"] span, .trendLoading { color: var(--muted); }
+.trendLoading { padding: 0 8px; font-size: 12px; }
+@media (max-width: 760px) { .trend svg { display: none; } }
 .table .chartCell { padding: 12px 8px; background: #fbfbfa; text-align: left; font-size: 12px; }
 .chartHeading { display: flex; align-items: center; justify-content: space-between; }
 .chartLoading { display: grid; place-items: center; min-height: 210px; margin: 8px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
