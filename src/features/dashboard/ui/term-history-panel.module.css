@@ -3,9 +3,11 @@
 .header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .range { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .range button { white-space: nowrap; min-height: 30px; padding: 4px 12px; border: 0; background: #fff; color: #37352f; font-size: 12px; font-weight: 600; }
-.range button:disabled { color: var(--muted); cursor: default; }
-.range svg { display: inline-block; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
-.range button:hover:not(:disabled) { background: #f3f3f2; }
+.filter { min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #37352f; font-size: 12px; font-weight: 600; cursor: pointer; }
+.filter:hover:not(:disabled) { background: #f3f3f2; }
+.filter:disabled { color: var(--muted); cursor: default; }
+.filter:focus-visible { outline: 2px solid #37352f; outline-offset: 1px; }
+.range button:hover { background: #f3f3f2; }
 .range button[aria-pressed="true"] { background: #37352f; color: #fff; }
 .range button:focus-visible, .table button:focus-visible, .tiles button:focus-visible { outline: 2px solid #37352f; outline-offset: -2px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -42,6 +44,7 @@
 .pickBar span { margin-right: auto; }
 .targeted { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 8px; color: #9b9a94; vertical-align: middle; }
 .targeted[data-targeted="true"] { color: #008a17; }
+.targeted[data-targeted="created"] { color: #257de0; }
 .targeted svg { width: 16px; height: 16px; }
 .amazonLink { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; border-radius: 6px; color: var(--muted); vertical-align: middle; }
 .campaignLink { color: inherit; text-decoration: underline; text-decoration-color: #c8c6c0; text-underline-offset: 3px; }

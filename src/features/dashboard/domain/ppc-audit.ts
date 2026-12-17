@@ -25,6 +25,7 @@ export type WasteRuleGroup = { maxOrders?: number; minClicks?: number; minSpend?
 /** highAcos/highAcosMax: High ACOS is above the first and at most the second. lowAcos/lowAcosMin: Low ACOS is below the first and at least the second. Either end may be blank. */
 export type AuditWasteRules = { groups: WasteRuleGroup[]; highAcos?: number; highAcosMax?: number; lowAcos?: number; lowAcosMin?: number };
 export type AuditData = { version: 1; name: string; start: string; end: string; currency: string; importedAt: string; files: string[]; ads: AuditAd[]; business: AuditBusiness[]; wasteRules?: AuditWasteRules };
+export type AuditPortfolio = { id: string; name: string };
 export type AuditSheet = { name: string; rows: string[][] };
 const norm = (text: string) => text.replace(/^\uFEFF/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function parseAuditCsv(text: string): string[][] {
@@ -52,6 +53,15 @@ function number(text: string, context: string) {
   return Number(cleaned);
 }
 function headerIndex(rows: string[][], required: string[]) { return rows.findIndex(row => required.every(key => row.some(h => norm(h) === norm(key)))); }
+/** The Portfolios sheet of an Amazon bulk file, by name, without archived ones. Empty when the report has no such sheet. */
+export function parseAuditPortfolios(sheets: AuditSheet[]): AuditPortfolio[] {
+  const sheet = sheets.find(({ name }) => norm(name) === "portfolios"), header = sheet ? headerIndex(sheet.rows, ["Portfolio ID", "Portfolio Name"]) : -1;
+  if (!sheet || header < 0) return [];
+  return sheet.rows.slice(header + 1).flatMap(row => {
+    const get = reader(sheet.rows[header], row), id = get("Portfolio ID"), name = get("Portfolio Name");
+    return /^\d+$/.test(id) && name && !/archived/i.test(get("State (Informational only)", "State")) ? [{ id, name }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
 export function parseAuditAds(sheets: AuditSheet[], onRepeatedRow?: () => void): AuditAd[] {
   const result: AuditAd[] = []; const identities = new Map<string, { ad: AuditAd; columns: {key: string; column: number}[]; row: string[]; location: string }>();
   // Amazon repeats migrated SB campaigns in the legacy SB sheet; the multi-ad-group sheet is the complete copy.

@@ -1,6 +1,25 @@
+import type { AuditPortfolio } from "../domain/ppc-audit";
 import type { AuditImportRequest, AuditImportResult } from "./audit-import-job";
 
-export function importAuditReport(request: AuditImportRequest, signal?: AbortSignal, progress: (message: string) => void = () => {}): Promise<AuditImportResult> {
+// shortcut: kept in this browser only, move to the shared dashboard stores when the team needs one list.
+const PORTFOLIOS_KEY = "glassco.ppcPortfolios.v1";
+
+/** Portfolios of the last Amazon bulk file imported in this browser. */
+export function savedPortfolios(): AuditPortfolio[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PORTFOLIOS_KEY) || "[]");
+    return Array.isArray(saved) ? saved.filter((item): item is AuditPortfolio => typeof item?.id === "string" && typeof item?.name === "string") : [];
+  } catch { return []; }
+}
+
+/** Reads a report. A bulk file also refreshes the saved portfolio list. */
+export async function importAuditReport(request: AuditImportRequest, signal?: AbortSignal, progress?: (message: string) => void): Promise<AuditImportResult> {
+  const result = await readReport(request, signal, progress);
+  if (result.kind === "ppc" && result.portfolios) try { localStorage.setItem(PORTFOLIOS_KEY, JSON.stringify(result.portfolios)); } catch { /* The report itself still imports. */ }
+  return result;
+}
+
+function readReport(request: AuditImportRequest, signal?: AbortSignal, progress: (message: string) => void = () => {}): Promise<AuditImportResult> {
   if (signal?.aborted) return Promise.reject(new DOMException("Import cancelled", "AbortError"));
   // Tests and non-browser renderers do not have a Worker implementation.
   if (typeof Worker === "undefined") return import("./audit-import-job").then(({runAuditImportJob}) => runAuditImportJob(request, progress));

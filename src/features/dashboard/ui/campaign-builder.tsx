@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, X } from "lucide-react";
 import { BIDDING_STRATEGIES, campaignBulkRows, DEFAULT_CAMPAIGN_SETTINGS, parseSkus, planCampaigns, SP_BULK_HEADER, SP_BULK_SHEET, type CampaignSettings, type CampaignTarget, type KeywordMatchType } from "../domain/campaign-bulk";
+import { importAuditReport, savedPortfolios } from "../data/audit-import-client";
 import s from "./campaign-builder.module.css";
 
 /** The last settings used, so the next build starts from them. */
@@ -60,9 +61,11 @@ function BidEditor({ keywords, bids, defaultBid, onChange, onClose }: { keywords
 }
 
 /** Popup that turns keywords into Sponsored Products campaigns (one per keyword, or all keywords together) and downloads them as an Amazon bulk file. */
-export function CampaignBuilder({ targets, onClose }: { targets: CampaignTarget[]; onClose: () => void }) {
+/** `onDownload` gets the keywords and ASINs in the file, in lower case, and the SKUs it advertises. */
+export function CampaignBuilder({ targets, onDownload, onClose }: { targets: CampaignTarget[]; onDownload: (terms: string[], skus: string[]) => void; onClose: () => void }) {
   const productSku = targets[0]?.sku;
   const dialog = useRef<HTMLDialogElement>(null);
+  const portfolioFile = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState<CampaignSettings>(() => {
     let saved: Partial<CampaignSettings> = {};
     try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") as Partial<CampaignSettings>; } catch { /* Start from the defaults. */ }
@@ -70,6 +73,22 @@ export function CampaignBuilder({ targets, onClose }: { targets: CampaignTarget[
     return { ...DEFAULT_CAMPAIGN_SETTINGS, ...saved, startDate: localDate(), sku: "", portfolioId: "" };
   });
   const [error, setError] = useState("");
+  // Scale Insights reports portfolio IDs without names, so the list comes from Amazon's bulk file.
+  const [portfolios, setPortfolios] = useState(savedPortfolios);
+  const [portfolioNote, setPortfolioNote] = useState(""); const [loadingPortfolios, setLoadingPortfolios] = useState(false);
+  async function loadPortfolios(file: File) {
+    setLoadingPortfolios(true); setPortfolioNote("Reading the bulk file…");
+    try {
+      const result = await importAuditReport({ kind: "ppc", file, today: localDate() });
+      const found = result.kind === "ppc" ? result.portfolios ?? [] : [];
+      if (!found.length) { setPortfolioNote("This file has no Portfolios sheet. Choose an Amazon bulk file (.xlsx)."); return; }
+      setPortfolios(found);
+      // A picked portfolio that is no longer in the list must not stay in the file unseen.
+      setSettings(current => found.some(p => p.id === current.portfolioId) ? current : { ...current, portfolioId: "" });
+      setPortfolioNote(`${count(found.length)} portfolios loaded.`);
+    } catch (reason) { setPortfolioNote(reason instanceof Error ? reason.message : "The bulk file could not be read."); }
+    finally { setLoadingPortfolios(false); }
+  }
   // Bids typed for single keywords (keyed by the keyword in lower case), and whether their popup is open. They last until this popup closes.
   const [bids, setBids] = useState<Record<string, number>>({}); const [editing, setEditing] = useState(false);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
@@ -93,7 +112,6 @@ export function CampaignBuilder({ targets, onClose }: { targets: CampaignTarget[
     : Object.values(bids).some(bid => !(bid >= 0.02)) ? "Every keyword bid must be at least 0.02."
     : !settings.startDate ? "Pick the start date."
     : settings.startDate < localDate() ? "Start date cannot be in the past."
-    : settings.portfolioId.trim() && !/^\d+$/.test(settings.portfolioId.trim()) ? "Portfolio ID must be numbers only."
     : !plan.campaigns.length ? "No campaign can be made from these keywords and names."
     : "";
 
@@ -105,6 +123,7 @@ export function CampaignBuilder({ targets, onClose }: { targets: CampaignTarget[
       workbook.addWorksheet(SP_BULK_SHEET).addRows([SP_BULK_HEADER, ...campaignBulkRows(plan.campaigns, settings, bids).map(row => row.map(value => value || null))]); // null leaves a cell truly empty, as in Amazon's template
       const url = URL.createObjectURL(new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const link = document.createElement("a"); link.href = url; link.download = "amazon-new-campaigns-bulk.xlsx"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onDownload([...new Set(plan.campaigns.flatMap(c => c.adGroups.flatMap(g => g.targets.map(target => target.toLowerCase()))))], skus);
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Kept for this session only. */ }
     } catch { setError("The bulk file could not be made. Try again."); }
   }
@@ -123,7 +142,8 @@ export function CampaignBuilder({ targets, onClose }: { targets: CampaignTarget[
       <div className={s.row}>{amount("Daily budget", settings.dailyBudget, n => set({ dailyBudget: n }), "1", "1")}{amount("Bid", settings.bid, n => set({ bid: n }), "0.02", "0.01")}</div>
       <div className={s.ownBids}><button type="button" disabled={!keywords.length} onClick={() => setEditing(true)}>Set a bid per keyword</button><small>{ownBids ? `${count(ownBids)} of ${count(keywords.length)} keywords have their own bid. The rest use the bid above.` : "Every keyword uses the bid above."}</small></div>
       <div className={s.row}><label>Bidding strategy<select value={settings.strategy} onChange={e => set({ strategy: e.target.value })}>{BIDDING_STRATEGIES.map(v => <option key={v}>{v}</option>)}</select></label><label>Start date<input type="date" min={localDate()} value={settings.startDate} onChange={e => set({ startDate: e.target.value })} /></label></div>
-      <label>Portfolio ID<input inputMode="numeric" placeholder="No portfolio" value={settings.portfolioId} onChange={e => set({ portfolioId: e.target.value })} /><small>Optional. Every campaign is created in this portfolio. The ID is in the Portfolios sheet of an Amazon bulk file.</small></label>
+      <label>Portfolio<select value={settings.portfolioId} disabled={!portfolios.length} onChange={e => set({ portfolioId: e.target.value })}><option value="">No portfolio</option>{portfolios.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><small>Optional. Every campaign is created in this portfolio.</small></label>
+      <div className={s.ownBids}><button type="button" disabled={loadingPortfolios} onClick={() => portfolioFile.current?.click()}>{portfolios.length ? "Update list" : "Load portfolios"}</button><input ref={portfolioFile} type="file" accept=".xlsx" hidden aria-label="Amazon bulk file with portfolios" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void loadPortfolios(file); }} /><small role="status">{portfolioNote || (portfolios.length ? "A new portfolio is missing? Choose a fresh Amazon bulk file." : "Choose any recent Amazon bulk file (.xlsx) once to fill the list.")}</small></div>
       <div className={s.preview} role="status"><p><strong>{count(plan.campaigns.length)} campaigns</strong> from {count(targets.length)} keywords{skus.length > 1 ? ` · ${count(skus.length)} SKUs in each` : ""}{plan.campaigns.length > 1 && settings.dailyBudget >= 1 ? ` · ${count(plan.campaigns.length * settings.dailyBudget)} daily budget in total` : ""}{plan.skipped ? ` · ${count(plan.skipped)} keywords left out (no SKU, over 80 characters, or a campaign name that is too long or repeated)` : ""}</p>{plan.campaigns.length ? <ul>{plan.campaigns.slice(0, 3).map(c => <li key={c.name}>{c.name}{grouped ? ` · ${count(c.adGroups.reduce((n, g) => n + g.targets.length, 0))} ${c.match === "PT" ? "ASINs" : "keywords"}${c.adGroups.length > 1 ? ` in ${c.adGroups.length} ad groups` : ""}` : ""}</li>)}{plan.campaigns.length > 3 ? <li>and {count(plan.campaigns.length - 3)} more</li> : null}</ul> : null}</div>
     </div>
     <footer className={s.foot}>{problem || error ? <p className={s.alert} role="alert">{problem || error}</p> : null}<button type="button" onClick={() => dialog.current?.close()}>Cancel</button><button type="button" className={s.primary} disabled={!!problem} onClick={() => void download()}><Download size={14} aria-hidden="true" />Download bulk file</button></footer>

@@ -930,7 +930,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.click(await screen.findByRole("button", { name: "STR" }));
     const panel = screen.getByRole("dialog", { name: "Search Terms" });
     fireEvent.click(await within(panel).findByRole("checkbox", { name: "Select hobby came" }));
-    fireEvent.click(within(panel).getByRole("button", { name: "ASINs" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "ASINs" } });
     // The header box ticks the rows shown only, and a filter keeps earlier ticks.
     fireEvent.click(within(panel).getByRole("checkbox", { name: "Select all search terms shown" }));
     expect(within(panel).getByText("2 selected").parentElement).toHaveTextContent("2 selected · 1 not shown here");
@@ -943,6 +943,19 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(within(form).getByRole("alert")).toHaveTextContent("Type the SKU to advertise.");
     fireEvent.change(within(form).getByLabelText(/^SKUs to advertise/), { target: { value: "GC-01" } });
     expect(form).toHaveTextContent("2 campaigns from 2 keywords");
+    // The portfolio list comes from an Amazon bulk file and is kept for the next time.
+    const portfolio = within(form).getByRole("combobox", { name: /^Portfolio/ });
+    expect(portfolio).toBeDisabled();
+    const source = new Workbook();
+    source.addWorksheet("Portfolios").addRows([["Product", "Entity", "Operation", "Portfolio ID", "Portfolio Name", "State (Informational only)"], ["Portfolios", "Portfolio", "", "237343413172486", "5/64 - Round U", "enabled"], ["Portfolios", "Portfolio", "", "111", "Old", "archived"], ["Portfolios", "Portfolio", "", "176116345869443", "Lead Vise", "enabled"]]);
+    source.addWorksheet("Sponsored Products Campaigns").addRows([["Product", "Entity", "Campaign ID", "Campaign Name", "Impressions", "Clicks", "Spend", "Sales", "Orders"], ["Sponsored Products", "Campaign", "1", "Test", 10, 1, 1, 2, 1]]);
+    const bulkBytes = new Uint8Array(await source.xlsx.writeBuffer() as ArrayBuffer).buffer, bulkFile = new File([bulkBytes], "bulk.xlsx");
+    Object.defineProperty(bulkFile, "arrayBuffer", { value: async () => bulkBytes });
+    fireEvent.change(within(form).getByLabelText("Amazon bulk file with portfolios"), { target: { files: [bulkFile] } });
+    await waitFor(() => expect(portfolio).toBeEnabled());
+    expect(within(portfolio).getAllByRole("option").map(option => option.textContent)).toEqual(["No portfolio", "5/64 - Round U", "Lead Vise"]);
+    expect(localStorage.getItem("glassco.ppcPortfolios.v1")).toContain("237343413172486");
+    fireEvent.change(portfolio, { target: { value: "237343413172486" } });
     fireEvent.click(button);
     await waitFor(() => expect(download).toHaveBeenCalled());
     const buffer = await new Promise<ArrayBuffer>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result as ArrayBuffer); reader.readAsArrayBuffer(files[0]); });
@@ -953,12 +966,25 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(column("Keyword Text")).toEqual(["hobby came"]);
     expect(column("Product Targeting Expression")).toEqual(['asin="B00HCMGOQS"']);
     expect(column("SKU")).toEqual(["GC-01", "GC-01"]);
+    expect(column("Portfolio ID")).toEqual(["237343413172486", "237343413172486"]);
 
     // Escape in the form must not close the panel behind it.
     fireEvent.keyDown(form, { key: "Escape" });
     expect(panel).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Create campaigns" })).toBeNull();
+    // The downloaded terms count as targeted in every date range, also after reopening the panel.
+    const created = { name: /^Campaign file made Aug 29/ };
+    expect(within(panel).getAllByRole("img", created)).toHaveLength(1);
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "All" } });
+    for (const days of ["60", "90", "30"]) {
+      fireEvent.change(within(panel).getByRole("combobox", { name: "Date range" }), { target: { value: days } });
+      fireEvent.change(within(panel).getByRole("combobox", { name: "Targeting" }), { target: { value: "Targeted" } });
+      expect(within(panel).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["hobby came", "b00hcmgoqs"]);
+    }
+    expect(JSON.parse(localStorage.getItem("glassco.ppcCreatedTargets.v1")!)).toEqual({ B012345678: { "hobby came": "2026-08-29", b00hcmgoqs: "2026-08-29" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Remove blue check" }));
+    expect(within(panel).queryAllByRole("rowheader")).toHaveLength(0);
     fireEvent.click(within(panel).getByRole("button", { name: "Clear" }));
     expect(within(panel).queryByRole("button", { name: "Create campaign" })).toBeNull();
     vi.restoreAllMocks();
@@ -985,13 +1011,14 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const bigRow = within(panel).getByRole("button", { name: "big term" }).closest("tr")!;
     expect(await within(bigRow).findByRole("img", { name: "Targeted as broad, exact" })).toBeVisible();
     expect(within(panel).getAllByRole("img", { name: "Not targeted" })).toHaveLength(1);
-    fireEvent.click(within(panel).getByRole("button", { name: "Targeted" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Targeting" }), { target: { value: "Targeted" } });
     expect(within(panel).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["big term"]);
-    fireEvent.click(within(panel).getByRole("button", { name: "Not targeted" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Targeting" }), { target: { value: "Not targeted" } });
     expect(within(panel).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["b00hcmgoqs"]);
-    fireEvent.click(within(panel).getByRole("button", { name: "Search terms" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "Search terms" } });
     expect(within(panel).getByText(/No rows under “Search terms” and “Not targeted”/)).toBeVisible();
-    within(panel).getAllByRole("button", { name: "All" }).forEach(button => fireEvent.click(button));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "All" } });
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Targeting" }), { target: { value: "All" } });
     expect(within(panel).getAllByRole("rowheader")).toHaveLength(3);
     const amazon = within(panel).getByRole("link", { name: "Open big term on Amazon" });
     expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=big+term");
@@ -1002,9 +1029,9 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(names()).toEqual(["small term", "b00hcmgoqs", "big term"]);
     fireEvent.click(within(panel).getByRole("button", { name: "ACOS" }));
     expect(names().at(-1)).toBe("b00hcmgoqs");
-    fireEvent.click(within(panel).getByRole("button", { name: "ASINs" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "ASINs" } });
     expect(names()).toEqual(["b00hcmgoqs"]);
-    fireEvent.click(within(panel).getByRole("button", { name: "Search terms" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Show" }), { target: { value: "Search terms" } });
     expect(names()).not.toContain("b00hcmgoqs");
     fireEvent.click(within(panel).getByRole("button", { name: "big term" }));
     const popup = screen.getByRole("dialog", { name: "Performance history for big term" });
@@ -1031,11 +1058,11 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Sales trend", "Spend", "Sales", "Orders", "ACOS"]);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend $300.00, show history for big term" }));
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 30 days" })).querySelectorAll("rect")).toHaveLength(30);
-    fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Date range" }), { target: { value: "60" } });
     expect(within(panel).getByRole("button", { name: "Spend $600.00, show history for big term" })).toBeVisible();
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(60);
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(4);
-    fireEvent.click(within(panel).getByRole("button", { name: "90 Days" }));
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Date range" }), { target: { value: "90" } });
     expect(within(panel).getByRole("button", { name: "Spend $900.00, show history for big term" })).toBeVisible();
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 90 days" })).querySelectorAll("rect")).toHaveLength(90);
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(5);
@@ -1048,7 +1075,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);
     expect(within(targets).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.amazon.com/s?k=window+putty", "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", "https://www.amazon.com/dp/B00HCMGOQS"]);
     for (const [filter, name] of [["Keywords", "+window+putty"], ["ASINs", "B00HCMGOQS"], ["Auto & other", "loose-match"]]) {
-      fireEvent.click(within(targets).getByRole("button", { name: filter }));
+      fireEvent.change(within(targets).getByRole("combobox", { name: "Show" }), { target: { value: filter } });
       expect(within(targets).getAllByRole("rowheader")).toHaveLength(1);
       expect(within(targets).getByRole("button", { name })).toBeVisible();
     }
