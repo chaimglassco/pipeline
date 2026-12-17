@@ -3,10 +3,11 @@ import { ArrowDown, ArrowUp, CircleCheck, CircleX, ExternalLink, Settings, X } f
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
-import { termPoints, termTotals, termTrend, type TermDays, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint, type TermTrend } from "../domain/term-history";
+import { termPoints, termSources, termTotals, termTrend, type TermDays, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint, type TermTrend } from "../domain/term-history";
 import { matchesTermRule, readTermRules, saveTermRules } from "../domain/term-rules";
 import { createdTargets, saveCreatedTargets } from "../data/created-targets";
 import { CampaignBuilder } from "./campaign-builder";
+import { NegateDialog } from "./negate-dialog";
 import { TermRulesDialog } from "./term-rules-dialog";
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
@@ -252,6 +253,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
   // Search terms ticked for new campaigns. A filter never unticks them.
   const [picked, setPicked] = useState<string[]>([]);
   const [building, setBuilding] = useState(false);
+  const [negating, setNegating] = useState(false);
   // Performance rules and the one in use are the same for every product.
   const [saved, setSaved] = useState(readTermRules);
   const [editingRules, setEditingRules] = useState(false);
@@ -285,7 +287,8 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
   const shownPicked = shownIds.filter(id => picked.includes(id)).length, hiddenPicked = picked.length - shownPicked;
   // Ticked terms whose mark comes only from a downloaded file: it can be taken off when the file was never uploaded.
   const pickedCreated = picked.filter(id => created[id] && !targeted?.[id]?.length);
-  const pickedTargets = (history?.rows ?? []).filter(row => picked.includes(row.id)).map(row => {
+  const pickedRows = (history?.rows ?? []).filter(row => picked.includes(row.id));
+  const pickedTargets = pickedRows.map(row => {
     const { spend, clicks } = termTotals(row, days);
     return { keyword: row.name, asin, sku, cpc: clicks ? spend! / clicks : null };
   });
@@ -303,7 +306,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
             <button type="button" className={s.gear} aria-haspopup="dialog" aria-label="Search term rules" title="Search term rules" onClick={() => setEditingRules(true)}><Settings aria-hidden="true" /></button></> : null}
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. A blue check means you made a campaign file for it here and Scale Insights has not reported it yet. Tick search terms to create campaigns for them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. A blue check means you made a campaign file for it here and Scale Insights has not reported it yet. Tick search terms to create campaigns for them or negate them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
       {daily.error ? <LoadError state={daily} /> : null}
       {targeting.error ? <LoadError state={targeting} /> : null}
       {state.error ? <LoadError state={state} />
@@ -326,6 +329,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
         <span role="status"><strong>{picked.length} selected</strong>{hiddenPicked ? ` · ${hiddenPicked} not shown here` : ""}</span>
         {pickedCreated.length ? <button type="button" className={ws.secondaryButton} title="Use this when the campaign file was not uploaded to Amazon" onClick={() => setCreated(saveCreatedTargets(asin, Object.fromEntries(Object.entries(created).filter(([term]) => !pickedCreated.includes(term)))))}>Remove blue check</button> : null}
         <button type="button" className={ws.secondaryButton} onClick={() => setPicked([])}>Clear</button>
+        <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setNegating(true)}>Negate</button>
         <button type="button" className={ws.primaryButton} aria-haspopup="dialog" onClick={() => setBuilding(true)}>Create campaign</button>
       </div> : null}
     </div>
@@ -333,6 +337,8 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
   {/* Escape closes the form only, not the panel under it. */}
   <div onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
     {building ? <CampaignBuilder targets={pickedTargets} onDownload={markCreated} onClose={() => setBuilding(false)} /> : null}
+    {negating && history ? <NegateDialog days={days} money={value => format("spend", value, history.currency)} missing={pickedRows.filter(row => !termSources(row, days).length).map(row => row.name)} onClose={() => setNegating(false)}
+      rows={pickedRows.flatMap(row => termSources(row, days).map(source => ({ ...source, term: row.name, id: [row.id, source.adType, source.campaignId, source.adGroupId, source.keyword].join("|") })))} /> : null}
     {editingRules ? <TermRulesDialog rules={saved.rules} onClose={() => setEditingRules(false)} onSave={rules => {
       // A new rule is used right away.
       const added = rules.findLast(item => !saved.rules.some(old => old.id === item.id));

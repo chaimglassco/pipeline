@@ -6,7 +6,9 @@ export type TermMetric = "spend" | "sales" | "orders" | "acos" | "impressions" |
 export type TermHistoryPart = "totals" | "recent" | "earlier" | "oldest";
 export type TermDays = 30 | 60 | 90;
 /** One search term or target, with one value per slice, oldest first. impressions is null when Scale Insights does not report them (product and auto targets). Targets carry their match or target type in detail, and their campaign with its Amazon Ads page. */
-export type TermHistoryRow = { id: string; name: string; detail: string; campaign?: string; campaignUrl?: string | null; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null };
+export type TermHistoryRow = { id: string; name: string; detail: string; campaign?: string; campaignUrl?: string | null; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null; sources?: TermSource[] };
+/** An ad group a search term came from, with one value per slice. Only in the "totals" part. `keyword`: matched by a Sponsored Brands keyword. */
+export type TermSource = { adType: string; campaignId: string; campaign: string; adGroupId: string; adGroup: string; keyword: boolean; spend: number[]; orders: number[]; clicks: number[] };
 export type TermHistory = { slices: { startDate: string; endDate: string }[]; rows: TermHistoryRow[]; currency: string; dataAsOf: string; targeting?: TermTargeting };
 /** How the product already targets each search term, by lowercase term: match types, or "product" for a targeted ASIN. Empty when it does not; terms that could not be checked are left out. */
 export type TermTargeting = Record<string, string[]>;
@@ -27,6 +29,13 @@ function metrics({ spend, sales, orders, clicks, impressions }: Sums): Record<Te
 export function termTotals(row: TermHistoryRow, days: TermDays) {
   const sum = (values: number[]) => values.slice(-days / 30).reduce((total, value) => total + value, 0);
   return metrics({ spend: sum(row.spend), sales: sum(row.sales), orders: sum(row.orders), clicks: sum(row.clicks), impressions: row.impressions && sum(row.impressions) });
+}
+
+/** The ad groups a term was active in over the newest `days` days, highest spend first. */
+export function termSources(row: TermHistoryRow, days: TermDays) {
+  const sum = (values: number[]) => values.slice(-days / 30).reduce((total, value) => total + value, 0);
+  return (row.sources ?? []).map(source => ({ ...source, spend: sum(source.spend), orders: sum(source.orders), clicks: sum(source.clicks) }))
+    .filter(source => source.spend || source.orders || source.clicks).sort((a, b) => b.spend - a.spend);
 }
 
 export type TermTrend = { sales: number[]; last: number; previous: number; change: number | null; direction: "up" | "down" | "flat" };

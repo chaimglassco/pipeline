@@ -923,7 +923,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
       if (!String(input).includes("/api/dashboard/term-history?")) return original(input, init);
       const slices = termHistorySlices("2026-08-27", new URL(String(input), "http://localhost").searchParams.get("part") as "totals");
       const days = (value: number) => slices.map(() => value);
-      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", targeting: {}, rows: ["hobby came", "b00hcmgoqs", "lead came"].map((name, index) => ({ id: name, name, detail: "", spend: days(9 - index), sales: days(20), orders: days(1), clicks: days(6), impressions: days(50) })) } }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", targeting: {}, rows: ["hobby came", "b00hcmgoqs", "lead came"].map((name, index) => ({ id: name, name, detail: "", spend: days(9 - index), sales: days(20), orders: days(1), clicks: days(6), impressions: days(50), sources: [{ adType: "SP", campaignId: "11", campaign: "Auto", adGroupId: String(20 + index), adGroup: "Group", keyword: false, spend: days(9 - index), orders: days(index), clicks: days(6) }] })) } }) } as Response;
     });
     // Another day than the test below: loaded history is kept per product and day.
     render(<PpcPerformanceDashboard initialToday="2026-08-29" />);
@@ -973,6 +973,16 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(panel).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Create campaigns" })).toBeNull();
+    // The same ticks can be negated in the ad groups they came from.
+    fireEvent.click(within(panel).getByRole("button", { name: "Negate" }));
+    const negate = screen.getByRole("dialog", { name: "Negate search terms" });
+    expect(negate).toHaveTextContent("2 negatives ready");
+    expect(within(negate).getByRole("alert")).toHaveTextContent("1 of these had orders");
+    fireEvent.click(within(negate).getByRole("checkbox", { name: /^Negate b00hcmgoqs in Auto/ }));
+    expect(within(negate).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(negate).getByRole("button", { name: "Download bulk file" }));
+    await waitFor(() => expect(files).toHaveLength(2));
+    fireEvent.click(within(negate).getByRole("button", { name: "Cancel" }));
     // The downloaded terms count as targeted in every date range, also after reopening the panel.
     const created = { name: /^Campaign file made Aug 29/ };
     expect(within(panel).getAllByRole("img", created)).toHaveLength(1);

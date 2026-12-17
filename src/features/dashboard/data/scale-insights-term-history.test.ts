@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { termHistorySlices, termPoints, termTotals } from "../domain/term-history";
+import { termHistorySlices, termPoints, termSources, termTotals } from "../domain/term-history";
 import { loadTermHistory, loadTermTargeting } from "./scale-insights-term-history";
 
 const reply = (opps: unknown[], hasNext = false) => ({ structuredContent: { agg: { Currency: "USD" }, oppMeta: { has_next_page: hasNext, data_as_of: "now" }, opps } }) as never;
@@ -25,6 +25,16 @@ it("merges a search term across campaigns and pages, and totals 30, 60 and 90 da
   expect(termTotals(whiting, 60).spend).toBeCloseTo(20.2);
   expect(termTotals(whiting, 90).spend).toBeCloseTo(21.2);
   expect(termHistorySlices("2026-12-15", "oldest").map(slice => slice.startDate)).toEqual(expect.arrayContaining(["2026-09-17", "2026-10-16"]));
+});
+
+it("keeps the ad groups a search term came from, per date range", async () => {
+  const from = (SearchTerm: string, AdGroupId: string, Spend: string, more = {}) => ({ metrics: { ...term(SearchTerm, Spend, "$0.00", "0").metrics, AdType: "SP", CampaignId: "1", AdGroupId, AdGroupName: `G${AdGroupId}`, ...more } });
+  const history = await loadTermHistory({ ...params, kind: "str", part: "totals" }, async (_tool, args) => reply(args.end_date === "2026-12-15"
+    ? [from("came", "7", "$1.00", { TargetId: "1" }), from("Came", "7", "$2.00", { KeywordId: "2" }), from("came", "8", "$5.00", { AdType: "SB", KeywordId: "3" })]
+    : args.end_date === "2026-11-15" ? [from("came", "9", "$4.00")] : []));
+  const list = (days: 30 | 60) => termSources(history.rows[0], days).map(source => [source.adType, source.adGroupId, source.spend, source.keyword]);
+  expect(list(30)).toEqual([["SB", "8", 5, true], ["SP", "7", 3, false]]);
+  expect(list(60)).toEqual([["SB", "8", 5, true], ["SP", "9", 4, false], ["SP", "7", 3, false]]);
 });
 
 it("charts each day, and groups days into Wednesday to Tuesday reporting weeks", async () => {

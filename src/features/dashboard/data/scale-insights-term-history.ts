@@ -97,6 +97,12 @@ export async function loadTermHistory(params: { asin: string; country: string; k
       let row = rows.get(id);
       if (!row) rows.set(id, row = { id, name, ...description, spend: slices.map(() => 0), sales: slices.map(() => 0), orders: slices.map(() => 0), clicks: slices.map(() => 0), impressions: slices.map(() => 0) });
       row.spend[index] += spend; row.sales[index] += sales; row.orders[index] += orders; row.clicks[index] += clicks;
+      if (params.kind === "str" && params.part === "totals") {
+        const adType = text(metrics.AdType), campaignId = text(metrics.CampaignId), adGroupId = text(metrics.AdGroupId), keyword = adType === "SB" && Boolean(text(metrics.KeywordId));
+        let source = (row.sources ??= []).find(item => item.adType === adType && item.campaignId === campaignId && item.adGroupId === adGroupId && item.keyword === keyword);
+        if (!source) row.sources.push(source = { adType, campaignId, campaign: text(metrics.CampaignName), adGroupId, adGroup: text(metrics.AdGroupName), keyword, spend: slices.map(() => 0), orders: slices.map(() => 0), clicks: slices.map(() => 0) });
+        source.spend[index] += spend; source.orders[index] += orders; source.clicks[index] += clicks;
+      }
       if (impressions == null) row.impressions = null;
       else if (row.impressions) row.impressions[index] += impressions;
     }

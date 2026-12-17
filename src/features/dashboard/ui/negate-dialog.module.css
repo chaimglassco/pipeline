@@ -1,0 +1,9 @@
+.wide { width: min(760px, 94vw); }
+.list { width: 100%; border-collapse: collapse; }
+.list th { padding: 0 8px 6px 0; color: #787774; font-size: 11px; font-weight: 600; text-align: left; }
+.list td { padding: 8px 8px 8px 0; border-top: 1px solid #f1f1ef; vertical-align: top; overflow-wrap: anywhere; }
+.list td:nth-child(2) { width: 34%; font-weight: 600; }
+.list small { display: block; margin-top: 2px; }
+.list th:nth-child(n+4), .list td:nth-child(n+4) { padding-right: 0; padding-left: 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.list td[data-orders="true"] { color: #b42318; font-weight: 600; }
+.wide .list input { width: 15px; height: 15px; margin: 0; accent-color: #37352f; cursor: pointer; }
