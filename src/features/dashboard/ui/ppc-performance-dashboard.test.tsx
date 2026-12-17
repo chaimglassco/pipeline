@@ -914,12 +914,30 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const row = (id: string, spend: number[]) => ({ id, name: id, detail: "", spend, sales: spend.map(value => value * 4), orders: spend.map(() => 1) });
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/api/dashboard/term-history?")
-      ? { ok: true, status: 200, json: async () => ({ history: { slices, rows: [row("small term", Array(12).fill(1)), row("big term", Array(12).fill(10))], currency: "USD", dataAsOf: "" } }) } as Response
+      ? { ok: true, status: 200, json: async () => ({ history: { slices, rows: [row("small term", Array(12).fill(1)), row("big term", Array(12).fill(10)), { ...row("b00hcmgoqs", Array(12).fill(5)), sales: Array(12).fill(0) }], currency: "USD", dataAsOf: "" } }) } as Response
       : original(input, init));
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     fireEvent.click(await screen.findByRole("button", { name: "STR" }));
     const panel = screen.getByRole("dialog", { name: "Search Terms" });
-    expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "small term"]);
+    expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "b00hcmgoqs", "small term"]);
+    const names = () => within(panel).getAllByRole("rowheader").map(cell => cell.textContent);
+    fireEvent.click(within(panel).getByRole("button", { name: "Spend" }));
+    expect(names()).toEqual(["small term", "b00hcmgoqs", "big term"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "ACOS" }));
+    expect(names().at(-1)).toBe("b00hcmgoqs");
+    fireEvent.click(within(panel).getByRole("button", { name: "ASINs" }));
+    expect(names()).toEqual(["b00hcmgoqs"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Search terms" }));
+    expect(names()).not.toContain("b00hcmgoqs");
+    fireEvent.click(within(panel).getByRole("button", { name: "big term" }));
+    const popup = screen.getByRole("dialog", { name: "Performance history for big term" });
+    fireEvent.click(within(popup).getByRole("button", { name: "Sales$240.00" }));
+    fireEvent.click(within(popup).getByRole("button", { name: "60 Days" }));
+    expect(within(popup).getByRole("group", { name: "Sales history for big term, last 60 days" }).querySelectorAll("circle")).toHaveLength(12);
+    fireEvent.click(within(popup).getByRole("button", { name: "30 Days" }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Performance history for big term" })).toBeNull();
+    expect(panel).toBeVisible();
     expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Spend", "Sales", "Orders", "ACOS"]);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend $60.00, show history for big term" }));
     expect(within(panel).getByRole("group", { name: "Spend history for big term, last 30 days" }).querySelectorAll("circle")).toHaveLength(6);
@@ -928,6 +946,20 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(within(panel).getByRole("group", { name: "Spend history for big term, last 60 days" }).querySelectorAll("circle")).toHaveLength(12);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
+
+    vi.mocked(fetch).mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ history: { slices, rows: [
+      { ...row("putty", Array(12).fill(3)), detail: "exact · K" }, { ...row("loose-match", Array(12).fill(2)), detail: "auto · T" }, { ...row("B00HCMGOQS", Array(12).fill(1)), detail: "product · T" },
+    ], currency: "USD", dataAsOf: "" } }) }) as Response);
+    fireEvent.click(screen.getByRole("button", { name: "Targets" }));
+    const targets = screen.getByRole("dialog", { name: "Targets" });
+    expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);
+    for (const [filter, name] of [["Keywords", "putty"], ["ASINs", "B00HCMGOQS"], ["Auto & other", "loose-match"]]) {
+      fireEvent.click(within(targets).getByRole("button", { name: filter }));
+      expect(within(targets).getAllByRole("rowheader")).toHaveLength(1);
+      expect(within(targets).getByRole("button", { name })).toBeVisible();
+    }
+    fireEvent.click(within(targets).getByRole("button", { name: "loose-match" }));
+    expect(screen.getByRole("dialog", { name: "Performance history for loose-match" })).toBeVisible();
   });
 
   it("imports the Amazon bulk file as the PPC report and says when its ad sales are not final", async () => {

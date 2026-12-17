@@ -1,6 +1,6 @@
 "use client";
-import { X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
 import { termSeries, termTotals, type TermHistory, type TermHistoryKind, type TermHistoryRow, type TermMetric } from "../domain/term-history";
@@ -8,6 +8,12 @@ import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
 const METRICS: { key: TermMetric; label: string }[] = [{ key: "spend", label: "Spend" }, { key: "sales", label: "Sales" }, { key: "orders", label: "Orders" }, { key: "acos", label: "ACOS" }];
+const FILTERS: Record<TermHistoryKind, string[]> = { str: ["All", "Search terms", "ASINs"], targets: ["All", "Keywords", "ASINs", "Auto & other"] };
+function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
+  if (/^b0[a-z0-9]{8}$/i.test(row.name)) return "ASINs";
+  if (kind === "str") return "Search terms";
+  return /^(exact|phrase|broad)\b/i.test(row.detail) ? "Keywords" : "Auto & other";
+}
 type LoadState = { history?: TermHistory; error?: string; authorizationUrl?: string };
 
 // Reopening a panel on the same day reuses the loaded rows instead of spending more Scale Insights requests.
@@ -61,6 +67,39 @@ function HistoryChart({ row, metric, days, history }: { row: TermHistoryRow; met
   </div>;
 }
 
+function RangeButtons({ days, onChange }: { days: 30 | 60; onChange: (days: 30 | 60) => void }) {
+  return <div className={s.range} role="group" aria-label="Date range">{([30, 60] as const).map(option => <button key={option} type="button" aria-pressed={days === option} onClick={() => onChange(option)}>{option} Days</button>)}</div>;
+}
+
+function TermHistoryDialog({ row, days, history, onDays, onClose }: { row: TermHistoryRow; days: 30 | 60; history: TermHistory; onDays: (days: 30 | 60) => void; onClose: () => void }) {
+  const [metric, setMetric] = useState<TermMetric>("spend");
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const close = useRef(onClose);
+  const totals = termTotals(row, days);
+
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeButton.current?.focus();
+    // Capture phase, so Escape closes this pop-up and not the panel under it.
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopImmediatePropagation(); close.current(); } };
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => { window.removeEventListener("keydown", closeOnEscape, true); opener?.focus(); };
+  }, []);
+
+  return <div className={s.dialogBackdrop} role="dialog" aria-modal="true" aria-label={`Performance history for ${row.name}`} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className={s.dialog}>
+      <button ref={closeButton} type="button" className={ws.planningPopupClose} aria-label="Close performance history" onClick={onClose}><X aria-hidden="true" /></button>
+      <header className={s.header}>
+        <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -5)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
+        <RangeButtons days={days} onChange={onDays} />
+      </header>
+      <div className={s.tiles} role="group" aria-label="Metric">{METRICS.map(({ key, label }) => <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}><span>{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
+      <HistoryChart row={row} metric={metric} days={days} history={history} />
+    </div>
+  </div>;
+}
+
 export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { kind: TermHistoryKind; asin: string; productName: string; today: string; onClose: () => void }) {
   const title = kind === "str" ? "Search Terms" : "Targets";
   const noun = kind === "str" ? "Search term" : "Target";
@@ -69,6 +108,10 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
   const [attempt, setAttempt] = useState(0);
   const [days, setDays] = useState<30 | 60>(30);
   const [open, setOpen] = useState<{ id: string; metric: TermMetric } | null>(null);
+
+  const [filter, setFilter] = useState("All");
+  const [sort, setSort] = useState<{ key: TermMetric; descending: boolean }>({ key: "spend", descending: true });
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   useEffect(() => {
     if (loaded.has(cacheKey)) return;
@@ -90,24 +133,36 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
 
   const { history } = state;
   const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days) }))
-    .filter(({ totals }) => totals.spend || totals.sales || totals.orders)
-    .toSorted((a, b) => b.totals.spend! - a.totals.spend! || b.totals.sales! - a.totals.sales! || a.row.name.localeCompare(b.row.name));
+    .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter))
+    .toSorted((a, b) => {
+      const first = a.totals[sort.key], second = b.totals[sort.key];
+      // Rows without an ACOS (no sales) stay last in both directions.
+      if (first == null || second == null) return Number(first == null) - Number(second == null) || b.totals.spend! - a.totals.spend!;
+      return (sort.descending ? second - first : first - second) || b.totals.spend! - a.totals.spend! || a.row.name.localeCompare(b.row.name);
+    });
+  const detail = history?.rows.find(row => row.id === detailId);
 
-  return <div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label={title} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <><div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label={title} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}>
       <button type="button" className={ws.planningPopupClose} aria-label={`Close ${title}`} autoFocus onClick={onClose}><X aria-hidden="true" /></button>
       <header className={s.header}>
         <div><h3>{title}</h3><p>{productName}{history ? ` · ${shortDate(history.slices.at(days / -5)!.startDate)} – ${shortDate(history.slices.at(-1)!.endDate)} · ${rows.length} ${rows.length === 1 ? "row" : "rows"}` : ""}</p></div>
-        <div className={s.range} role="group" aria-label="Date range">{([30, 60] as const).map(option => <button key={option} type="button" aria-pressed={days === option} onClick={() => setDays(option)}>{option} Days</button>)}</div>
+        <div className={s.controls}>
+          <div className={s.range} role="group" aria-label="Show">{FILTERS[kind].map(option => <button key={option} type="button" aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}</div>
+          <RangeButtons days={days} onChange={setDays} />
+        </div>
       </header>
-      {history ? <p className={s.note}>Click any number to see its history in 5-day steps. Sales from the last 7 days can still grow.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. History runs in 5-day steps. Sales from the last 7 days can still grow.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
       {state.error ? <div className={s.message} role="alert"><span>{state.error}</span>{state.authorizationUrl ? <a href={state.authorizationUrl}>Connect Scale Insights</a> : <button type="button" className={ws.secondaryButton} onClick={() => { setState({}); setAttempt(value => value + 1); }}>Try again</button>}</div>
         : !history ? <p className={s.message} role="status">Loading 60 days from Scale Insights. This can take up to a minute…</p>
-        : !rows.length ? <p className={s.message} role="status">No {title.toLowerCase()} with activity in the last {days} days.</p>
+        : !rows.length ? <p className={s.message} role="status">No {filter === "All" ? title.toLowerCase() : `rows under “${filter}”`} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
-          <thead><tr><th scope="col">{noun}</th>{METRICS.map(metric => <th key={metric.key} scope="col">{metric.label}</th>)}</tr></thead>
+          <thead><tr><th scope="col">{noun}</th>{METRICS.map(({ key, label }) => {
+            const active = sort.key === key;
+            return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" title={active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: !(active && sort.descending) })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
+          })}</tr></thead>
           <tbody>{rows.map(({ row, totals }) => <Fragment key={row.id}>
-            <tr><th scope="row">{row.name}{row.detail ? <small>{row.detail}</small> : null}</th>{METRICS.map(({ key, label }) => {
+            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th>{METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>
@@ -115,5 +170,7 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
           </Fragment>)}</tbody>
         </table>}
     </div>
-  </div>;
+  </div>
+  {detail && history ? <TermHistoryDialog row={detail} days={days} history={history} onDays={setDays} onClose={() => setDetailId(null)} /> : null}
+  </>;
 }
