@@ -36,6 +36,10 @@
 .table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .table tbody th button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .table tbody th button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pick { width: 16px; height: 16px; margin: 0 10px 0 0; accent-color: #37352f; vertical-align: middle; cursor: pointer; }
+.pick:focus-visible { outline: 2px solid #37352f; outline-offset: 2px; }
+.pickBar { position: sticky; bottom: -24px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -24px -24px; padding: 12px 24px; border-top: 1px solid var(--border); background: #fff; font-size: 13px; }
+.pickBar span { margin-right: auto; }
 .targeted { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 8px; color: #9b9a94; vertical-align: middle; }
 .targeted[data-targeted="true"] { color: #008a17; }
 .targeted svg { width: 16px; height: 16px; }

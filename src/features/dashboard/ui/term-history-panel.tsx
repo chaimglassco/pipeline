@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
 import { termPoints, termTotals, termTrend, type TermDays, type TermHistory, type TermHistoryKind, type TermHistoryPart, type TermHistoryRow, type TermMetric, type TermPoint, type TermTrend } from "../domain/term-history";
+import { CampaignBuilder } from "./campaign-builder";
 import ws from "./ppc-performance-workspace.module.css";
 import s from "./term-history-panel.module.css";
 
@@ -224,7 +225,7 @@ function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, 
   </div>;
 }
 
-export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { kind: TermHistoryKind; asin: string; productName: string; today: string; onClose: () => void }) {
+export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose }: { kind: TermHistoryKind; asin: string; sku: string; productName: string; today: string; onClose: () => void }) {
   const title = kind === "str" ? "Search Terms" : "Targets";
   const noun = kind === "str" ? "Search term" : "Target";
   const scope = { kind, asin, today };
@@ -237,6 +238,9 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
   const [targetedFilter, setTargetedFilter] = useState<typeof TARGETED_FILTERS[number]>("All");
   const [sort, setSort] = useState<{ key: TermMetric | "trend"; descending: boolean }>({ key: "spend", descending: true });
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Search terms ticked for new campaigns. A filter never unticks them.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [building, setBuilding] = useState(false);
 
   const history = state.parts?.[0];
   // Daily sales take longer, so they load after the table is up and fill in the trend column.
@@ -255,6 +259,12 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
       return (sort.descending ? second - first : first - second) || b.totals.spend! - a.totals.spend! || a.row.name.localeCompare(b.row.name);
     });
   const detail = history?.rows.find(row => row.id === detailId);
+  const shownIds = rows.map(({ row }) => row.id);
+  const shownPicked = shownIds.filter(id => picked.includes(id)).length, hiddenPicked = picked.length - shownPicked;
+  const pickedTargets = (history?.rows ?? []).filter(row => picked.includes(row.id)).map(row => {
+    const { spend, clicks } = termTotals(row, days);
+    return { keyword: row.name, asin, sku, cpc: clicks ? spend! / clicks : null };
+  });
 
   return <><div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label={title} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}>
@@ -267,27 +277,34 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
           <RangeButtons days={days} onChange={setDays} />
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. Tick search terms to create campaigns for them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
       {daily.error ? <LoadError state={daily} /> : null}
       {targeting.error ? <LoadError state={targeting} /> : null}
       {state.error ? <LoadError state={state} />
         : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
         : !rows.length ? <p className={s.message} role="status">No {[filter, targetedFilter].every(option => option === "All") ? title.toLowerCase() : `rows under “${[filter, targetedFilter].filter(option => option !== "All").join("” and “")}”`} with activity in the last {days} days.</p>
         : <table className={s.table} aria-label={`${title} performance, last ${days} days`}>
-          <thead><tr><th scope="col">{noun}</th>{[{ key: "trend" as const, label: "Sales trend" }, ...TABLE_METRICS].map(({ key, label }) => {
+          <thead><tr><th scope="col">{kind === "str" ? <input type="checkbox" className={s.pick} aria-label="Select all search terms shown" checked={shownPicked === rows.length} ref={box => { if (box) box.indeterminate = shownPicked > 0 && shownPicked < rows.length; }} onChange={event => setPicked(event.target.checked ? [...new Set([...picked, ...shownIds])] : picked.filter(id => !shownIds.includes(id)))} /> : null}{noun}</th>{[{ key: "trend" as const, label: "Sales trend" }, ...TABLE_METRICS].map(({ key, label }) => {
             const active = sort.key === key;
             return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" disabled={key === "trend" && !recent} title={key === "trend" ? active && !sort.descending ? "Sort biggest gains first" : "Sort biggest drops first" : active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: active ? !sort.descending : key !== "trend" })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
           <tbody>{rows.map(({ row, totals, trend }) => { const url = amazonUrl(kind, row); return <Fragment key={row.id}>
-            <tr><th scope="row">{kind === "str" ? <TargetedMark types={targeted?.[row.id]} /> : null}<button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail || row.campaign ? <small><RowDetail row={row} /></small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
+            <tr><th scope="row">{kind === "str" ? <><input type="checkbox" className={s.pick} aria-label={`Select ${row.name}`} checked={picked.includes(row.id)} onChange={event => setPicked(event.target.checked ? [...picked, row.id] : picked.filter(id => id !== row.id))} /><TargetedMark types={targeted?.[row.id]} /></> : null}<button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail || row.campaign ? <small><RowDetail row={row} /></small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>
             {open?.id === row.id ? <tr><td colSpan={6} className={s.chartCell}><div className={s.chartHeading}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><GrainButtons grain={grain} onChange={setGrain} /></div><HistoryChart scope={scope} row={row} metrics={[open.metric]} days={days} grain={grain} /></td></tr> : null}
           </Fragment>; })}</tbody>
         </table>}
+      {picked.length ? <div className={s.pickBar}>
+        <span role="status"><strong>{picked.length} selected</strong>{hiddenPicked ? ` · ${hiddenPicked} not shown here` : ""}</span>
+        <button type="button" className={ws.secondaryButton} onClick={() => setPicked([])}>Clear</button>
+        <button type="button" className={ws.primaryButton} aria-haspopup="dialog" onClick={() => setBuilding(true)}>Create campaign</button>
+      </div> : null}
     </div>
   </div>
+  {/* Escape closes the form only, not the panel under it. */}
+  {building ? <div onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}><CampaignBuilder targets={pickedTargets} onClose={() => setBuilding(false)} /></div> : null}
   {detail && history ? <TermHistoryDialog scope={scope} row={detail} days={days} grain={grain} history={history} onDays={setDays} onGrain={setGrain} onClose={() => setDetailId(null)} /> : null}
   </>;
 }

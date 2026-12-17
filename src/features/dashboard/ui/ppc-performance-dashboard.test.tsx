@@ -910,6 +910,60 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     }
   });
 
+  it("turns ticked search terms into an Amazon bulk file", async () => {
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+    const files: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation(file => { files.push(file as Blob); return "blob:bulk"; });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(input).includes("/api/dashboard/term-history?")) return original(input, init);
+      const slices = termHistorySlices("2026-08-27", new URL(String(input), "http://localhost").searchParams.get("part") as "totals");
+      const days = (value: number) => slices.map(() => value);
+      return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", targeting: {}, rows: ["hobby came", "b00hcmgoqs", "lead came"].map((name, index) => ({ id: name, name, detail: "", spend: days(9 - index), sales: days(20), orders: days(1), clicks: days(6), impressions: days(50) })) } }) } as Response;
+    });
+    // Another day than the test below: loaded history is kept per product and day.
+    render(<PpcPerformanceDashboard initialToday="2026-08-29" />);
+    fireEvent.click(await screen.findByRole("button", { name: "STR" }));
+    const panel = screen.getByRole("dialog", { name: "Search Terms" });
+    fireEvent.click(await within(panel).findByRole("checkbox", { name: "Select hobby came" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "ASINs" }));
+    // The header box ticks the rows shown only, and a filter keeps earlier ticks.
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Select all search terms shown" }));
+    expect(within(panel).getByText("2 selected").parentElement).toHaveTextContent("2 selected · 1 not shown here");
+    fireEvent.click(within(panel).getByRole("button", { name: "Create campaign" }));
+
+    const form = screen.getByRole("dialog", { name: "Create campaigns" });
+    expect(form).toHaveTextContent("This product's SKU on the dashboard: GC-01");
+    const button = within(form).getByRole("button", { name: "Download bulk file" });
+    expect(button).toBeDisabled();
+    expect(within(form).getByRole("alert")).toHaveTextContent("Type the SKU to advertise.");
+    fireEvent.change(within(form).getByLabelText(/^SKUs to advertise/), { target: { value: "GC-01" } });
+    expect(form).toHaveTextContent("2 campaigns from 2 keywords");
+    fireEvent.click(button);
+    await waitFor(() => expect(download).toHaveBeenCalled());
+    const buffer = await new Promise<ArrayBuffer>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result as ArrayBuffer); reader.readAsArrayBuffer(files[0]); });
+    const workbook = new Workbook();
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.getWorksheet("Sponsored Products Campaigns")!;
+    const column = (header: string) => { const at = (sheet.getRow(1).values as string[]).indexOf(header); return (sheet.getColumn(at).values as string[]).slice(2).filter(Boolean); };
+    expect(column("Keyword Text")).toEqual(["hobby came"]);
+    expect(column("Product Targeting Expression")).toEqual(['asin="B00HCMGOQS"']);
+    expect(column("SKU")).toEqual(["GC-01", "GC-01"]);
+
+    // Escape in the form must not close the panel behind it.
+    fireEvent.keyDown(form, { key: "Escape" });
+    expect(panel).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Create campaigns" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Clear" }));
+    expect(within(panel).queryByRole("button", { name: "Create campaign" })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it("opens search terms from the six-week table and charts the clicked metric for 30, 60 or 90 days", async () => {
     // Values are per day; a totals range covers 30 days.
     const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string; campaign?: string; campaignUrl?: string }[]) => {

@@ -968,7 +968,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
             <WeeklyPerformanceTable columns={performanceColumns} selectedWeekStart={activeWeekStart} importedLocked={importedMetricsLocked} onChange={patchReport} />
           </section>
 
-          {planningPopup === "str" || planningPopup === "targets" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
+          {planningPopup === "str" || planningPopup === "targets" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
 
           <div className={planningPopup === "summary" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Weekly Summary" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" className={ws.planningPopupClose} aria-label="Close Weekly Summary" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
           <SummaryColumns>
