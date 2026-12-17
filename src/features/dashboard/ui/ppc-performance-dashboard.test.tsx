@@ -914,6 +914,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     // Values are per day; a totals range covers 30 days.
     const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string; campaign?: string; campaignUrl?: string }[]) => {
       const part = new URL(String(input), "http://localhost").searchParams.get("part")!;
+      if (part === "targeting") return { ok: true, status: 200, json: async () => ({ history: { slices: [], rows: [], targeting: { "big term": ["broad", "exact"], b00hcmgoqs: [] } } }) } as Response;
       const slices = termHistorySlices("2026-08-27", part as "totals"), scale = part === "totals" ? 30 : 1;
       return { ok: true, status: 200, json: async () => ({ history: { slices, currency: "USD", dataAsOf: "", rows: rows.map(({ id, detail = "", spend, sales, ...campaign }) => ({ id, name: id, detail, ...campaign, spend: slices.map(() => spend * scale), sales: slices.map(() => sales * scale), orders: slices.map(() => scale), clicks: slices.map(() => scale * 2), impressions: detail.startsWith("auto") ? null : slices.map(() => scale * 100) })) } }) } as Response;
     };
@@ -927,6 +928,9 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "b00hcmgoqs", "small term"]);
     expect(await within(panel).findAllByRole("img", { name: /^Sales last 7 days/ })).toHaveLength(3);
     expect(within(panel).getByRole("img", { name: "Sales last 7 days $280.00, previous 7 days $280.00" })).toBeVisible();
+    const bigRow = within(panel).getByRole("button", { name: "big term" }).closest("tr")!;
+    expect(await within(bigRow).findByRole("img", { name: "Targeted as broad, exact" })).toBeVisible();
+    expect(within(panel).getAllByRole("img", { name: "Not targeted" })).toHaveLength(1);
     const amazon = within(panel).getByRole("link", { name: "Open big term on Amazon" });
     expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=big+term");
     expect(amazon).toHaveAttribute("target", "_blank");
@@ -968,7 +972,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));
     expect(within(panel).getByRole("button", { name: "Spend $600.00, show history for big term" })).toBeVisible();
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(60);
-    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(3);
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(4);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
 

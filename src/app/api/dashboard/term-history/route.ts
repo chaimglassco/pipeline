@@ -5,7 +5,8 @@ import {
   ScaleInsightsConfigurationError,
   withScaleInsightsClient,
 } from "@/features/dashboard/data/scale-insights-server";
-import { loadTermHistory } from "@/features/dashboard/data/scale-insights-term-history";
+import { loadTermHistory, loadTermTargeting } from "@/features/dashboard/data/scale-insights-term-history";
+import type { TermHistoryPart } from "@/features/dashboard/domain/term-history";
 import { getPipelineOrigin, verifyPipelineRequest } from "@/lib/pipeline-auth-server";
 import { withPpcBasePath } from "@/lib/glassco-apps";
 
@@ -31,7 +32,8 @@ export async function GET(request: Request) {
   if (!/^[A-Z0-9]{10}$/.test(asin)) return errorResponse("A valid ASIN is required.", 400);
   if (kind !== "str" && kind !== "targets") return errorResponse("Choose search terms or targets.", 400);
 
-  if (part !== "totals" && part !== "recent" && part !== "earlier") return errorResponse("Choose totals or daily history.", 400);
+  const targeting = kind === "str" && part === "targeting";
+  if (!targeting && part !== "totals" && part !== "recent" && part !== "earlier") return errorResponse("Choose totals or daily history.", 400);
 
   // Amazon US reports on Pacific time; its last complete day is yesterday there.
   const endDate = addDaysIso(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()), -1);
@@ -40,7 +42,9 @@ export async function GET(request: Request) {
       userId: verified.user.id,
       issuer: getPipelineOrigin(),
       callbackUrl: new URL(withPpcBasePath("/dashboard"), request.url).toString(),
-    }, callTool => loadTermHistory({ asin, country: "US", kind, part, endDate }, callTool));
+    }, async callTool => targeting
+      ? { slices: [], rows: [], currency: "", dataAsOf: "", targeting: await loadTermTargeting({ asin, country: "US", endDate }, callTool) }
+      : loadTermHistory({ asin, country: "US", kind, part: part as TermHistoryPart, endDate }, callTool));
     return Response.json({ history }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     if (error instanceof ScaleInsightsAuthorizationRequiredError) {

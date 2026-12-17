@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowUp, ExternalLink, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ExternalLink, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
@@ -34,6 +34,7 @@ function RowDetail({ row: { detail, campaign, campaignUrl } }: { row: TermHistor
   return <>{detail}{detail && campaign ? " · " : ""}{campaign && campaignUrl ? <a className={s.campaignLink} href={campaignUrl} target="_blank" rel="noopener noreferrer" title="Open campaign in Amazon Ads">{campaign}</a> : campaign}</>;
 }
 type Grain = "daily" | "weekly";
+type Part = TermHistoryPart | "targeting";
 type Scope = { kind: TermHistoryKind; asin: string; today: string };
 type LoadState = { key: string; parts?: TermHistory[]; error?: string; authorizationUrl?: string };
 
@@ -56,14 +57,14 @@ function vercelUrl(value: unknown) {
   } catch { return undefined; }
 }
 
-async function requestPart({ kind, asin }: Scope, part: TermHistoryPart): Promise<TermHistory> {
+async function requestPart({ kind, asin }: Scope, part: Part): Promise<TermHistory> {
   const response = await fetch(withPpcBasePath(`/api/dashboard/term-history?${new URLSearchParams({ asin, kind, part })}`), { headers: getPipelineAuthorizationHeader(), cache: "no-store" });
   const body = await response.json().catch(() => null) as { history?: TermHistory; error?: string; authorizationUrl?: string } | null;
   if (!response.ok || !Array.isArray(body?.history?.rows)) throw Object.assign(new Error(body?.error || "Scale Insights data could not be loaded."), { authorizationUrl: vercelUrl(body?.authorizationUrl) });
   return body.history;
 }
 
-function loadPart(scope: Scope, part: TermHistoryPart) {
+function loadPart(scope: Scope, part: Part) {
   const key = [scope.kind, scope.asin, scope.today, part].join(":");
   const request = requests.get(key) ?? requestPart(scope, part);
   requests.set(key, request);
@@ -79,7 +80,7 @@ function useTermHistory({ kind, asin, today }: Scope, parts: string) {
   useEffect(() => {
     if (!parts) return;
     let current = true;
-    Promise.all(parts.split(",").map(part => loadPart({ kind, asin, today }, part as TermHistoryPart)))
+    Promise.all(parts.split(",").map(part => loadPart({ kind, asin, today }, part as Part)))
       .then(loaded => { if (current) setState({ key, parts: loaded }); })
       .catch((error: Error & { authorizationUrl?: string }) => { if (current) setState({ key, error: error.message, authorizationUrl: error.authorizationUrl }); });
     return () => { current = false; };
@@ -162,6 +163,12 @@ function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: s
   </div>;
 }
 
+/** Check: the product already targets this search term or ASIN itself. X: it only came in through another keyword or target. */
+function TargetedMark({ types }: { types?: string[] }) {
+  const label = !Array.isArray(types) ? "" : !types.length ? "Not targeted" : types.includes("product") ? "Targeted as a product" : `Targeted as ${types.join(", ")}`;
+  return <span className={s.targeted} data-targeted={Boolean(types?.length)} {...(label ? { role: "img", "aria-label": label, title: label } : { "aria-hidden": true })}>{!label ? null : types?.length ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}</span>;
+}
+
 /** 14 daily sales bars; the older 7 days are paler than the newest 7 they are compared with. */
 function TrendCell({ trend, currency }: { trend: TermTrend; currency: string }) {
   const { sales, last, previous, change, direction } = trend, peak = Math.max(...sales);
@@ -233,6 +240,7 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
   // Daily sales take longer, so they load after the table is up and fill in the trend column.
   const daily = useTermHistory(scope, history ? "recent" : "");
   const recent = daily.parts?.[0];
+  const targeting = useTermHistory(scope, history && kind === "str" ? "targeting" : "");
   const rows = (history?.rows ?? []).map(row => ({ row, totals: termTotals(row, days), trend: recent && termTrend(recent, row.id) }))
     .filter(({ row, totals }) => (totals.spend || totals.sales || totals.orders) && (filter === "All" || rowGroup(kind, row) === filter))
     .toSorted((a, b) => {
@@ -253,8 +261,9 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
           <RangeButtons days={days} onChange={setDays} />
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
       {daily.error ? <LoadError state={daily} /> : null}
+      {targeting.error ? <LoadError state={targeting} /> : null}
       {state.error ? <LoadError state={state} />
         : !history ? <p className={s.message} role="status">Loading from Scale Insights…</p>
         : !rows.length ? <p className={s.message} role="status">No {filter === "All" ? title.toLowerCase() : `rows under “${filter}”`} with activity in the last {days} days.</p>
@@ -264,7 +273,7 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
             return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" disabled={key === "trend" && !recent} title={key === "trend" ? active && !sort.descending ? "Sort biggest gains first" : "Sort biggest drops first" : active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: active ? !sort.descending : key !== "trend" })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
           <tbody>{rows.map(({ row, totals, trend }) => { const url = amazonUrl(kind, row); return <Fragment key={row.id}>
-            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail || row.campaign ? <small><RowDetail row={row} /></small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
+            <tr><th scope="row">{kind === "str" ? <TargetedMark types={targeting.parts?.[0].targeting?.[row.id]} /> : null}<button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail || row.campaign ? <small><RowDetail row={row} /></small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>

@@ -34,6 +34,9 @@
 .table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .table tbody th button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .table tbody th button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.targeted { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 8px; color: #9b9a94; vertical-align: middle; }
+.targeted[data-targeted="true"] { color: #008a17; }
+.targeted svg { width: 16px; height: 16px; stroke-width: 2.5; }
 .amazonLink { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; border-radius: 6px; color: var(--muted); vertical-align: middle; }
 .campaignLink { color: inherit; text-decoration: underline; text-decoration-color: #c8c6c0; text-underline-offset: 3px; }
 .campaignLink:hover { color: #37352f; text-decoration-color: currentColor; }

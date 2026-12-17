@@ -6,7 +6,9 @@ export type TermMetric = "spend" | "sales" | "orders" | "acos" | "impressions" |
 export type TermHistoryPart = "totals" | "recent" | "earlier";
 /** One search term or target, with one value per slice, oldest first. impressions is null when Scale Insights does not report them (product and auto targets). Targets carry their match or target type in detail, and their campaign with its Amazon Ads page. */
 export type TermHistoryRow = { id: string; name: string; detail: string; campaign?: string; campaignUrl?: string | null; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null };
-export type TermHistory = { slices: { startDate: string; endDate: string }[]; rows: TermHistoryRow[]; currency: string; dataAsOf: string };
+export type TermHistory = { slices: { startDate: string; endDate: string }[]; rows: TermHistoryRow[]; currency: string; dataAsOf: string; targeting?: TermTargeting };
+/** How the product already targets each search term, by lowercase term: match types, or "product" for a targeted ASIN. Empty when it does not; terms that could not be checked are left out. */
+export type TermTargeting = Record<string, string[]>;
 export type TermPoint = { startDate: string; endDate: string } & Record<TermMetric, number | null>;
 
 export function termHistorySlices(endDate: string, part: TermHistoryPart) {

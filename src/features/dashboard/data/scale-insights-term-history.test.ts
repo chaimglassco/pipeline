@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { termPoints, termTotals } from "../domain/term-history";
-import { loadTermHistory } from "./scale-insights-term-history";
+import { loadTermHistory, loadTermTargeting } from "./scale-insights-term-history";
 
 const reply = (opps: unknown[], hasNext = false) => ({ structuredContent: { agg: { Currency: "USD" }, oppMeta: { has_next_page: hasNext, data_as_of: "now" }, opps } }) as never;
 const term = (SearchTerm: string, Spend: string, Sales: string, Orders: string, CampaignName = "A") => ({ metrics: { SearchTerm, Spend, Sales, Orders, CampaignName, Clicks: Spend === "$0.00" ? "0" : "3", Impressions: Spend === "$0.00" ? "0" : "1,200" } });
@@ -46,6 +46,30 @@ it("lists keywords and product targets as separate rows by ID", async () => {
   expect(termTotals(history.rows.find(row => row.id === "2")!, 30)).toEqual({ spend: 2, sales: 0, orders: 0, acos: null, clicks: 4, impressions: null });
   expect(termTotals(history.rows.find(row => row.id === "1")!, 60).impressions).toBe(100);
   expect(termPoints([history], "2", "daily")[0]).toMatchObject({ clicks: 4, impressions: null });
+});
+
+const coverage = (exact: string[], skip: string[] = []) => (args: Record<string, unknown>) => ({ structuredContent: {
+  Country: "US", StartDate: args.start_date, EndDate: args.end_date, AsinList: args.asin_list, AsinTruncated: false, QueryTruncated: false,
+  Results: (args.query_list as string[]).filter(Query => !skip.includes(Query)).map(Query => ({ Query, HasExactMatch: exact.includes(Query) })),
+} }) as never;
+
+it("marks search terms the product targets itself, including exact keywords without impressions", async () => {
+  const reports: Record<string, unknown[]> = {
+    get_search_term_performance: ["Whiting  Powder", "u came", "idle exact", "not mine", "unchecked", "b00hcmgoqs", "b095wv5yz4"].map(SearchTerm => ({ metrics: { SearchTerm } })),
+    get_keyword_performance: [{ metrics: { Keyword: "whiting powder", MatchType: "phrase" } }, { metrics: { Keyword: "whiting powder", MatchType: "broad" } }, { metrics: { Keyword: "+u+came", MatchType: "broad" } }],
+    get_target_performance: [{ metrics: { TargetText: "B00HCMGOQS" } }, { metrics: { TargetText: "loose-match" } }],
+  };
+  const targeting = await loadTermTargeting(params, async (tool, args) => reports[tool] ? reply(reports[tool]) : coverage(["idle exact"], ["unchecked"])(args));
+  expect(targeting).toEqual({ "whiting  powder": ["broad", "phrase"], "u came": ["broad"], "idle exact": ["exact"], "not mine": [], b00hcmgoqs: ["product"], b095wv5yz4: [] });
+});
+
+it("looks up exact keywords 100 at a time and fails when the lookup returns nothing", async () => {
+  const terms = reply(Array.from({ length: 150 }, (_, index) => ({ metrics: { SearchTerm: `term ${index}` } })));
+  const lookup = vi.fn(coverage([]));
+  const load = (check: (args: Record<string, unknown>) => never) => loadTermTargeting(params, async (tool, args) => tool === "get_ppc_exact_coverage" ? check(args) : tool === "get_search_term_performance" ? terms : reply([]));
+  expect(Object.keys(await load(lookup))).toHaveLength(150);
+  expect(lookup.mock.calls.map(([args]) => (args.query_list as string[]).length)).toEqual([100, 50]);
+  await expect(load(() => ({ structuredContent: {} }) as never)).rejects.toThrow(/could not check/);
 });
 
 it("fails instead of showing zeros when a slice has no report", async () => {
