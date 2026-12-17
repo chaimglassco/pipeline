@@ -34,6 +34,10 @@
 .table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .table tbody th button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .table tbody th button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.amazonLink { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; border-radius: 6px; color: var(--muted); vertical-align: middle; }
+.amazonLink:hover { background: #e6e5e1; color: #37352f; }
+.amazonLink:focus-visible { outline: 2px solid #37352f; outline-offset: -2px; }
+.amazonLink svg { width: 14px; height: 14px; }
 .table tbody th small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .table td button { width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: #37352f; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .table td button:hover { background: #e6e5e1; }

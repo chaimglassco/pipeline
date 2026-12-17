@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
@@ -23,6 +23,12 @@ function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
   if (/^b0[a-z0-9]{8}$/i.test(row.name)) return "ASINs";
   if (kind === "str") return "Search terms";
   return /^(exact|phrase|broad)\b/i.test(row.detail) ? "Keywords" : "Auto & other";
+}
+/** ASINs open their product page, everything else an Amazon search. Auto and category targets are not something a shopper can search. */
+function amazonUrl(kind: TermHistoryKind, row: TermHistoryRow) {
+  const group = rowGroup(kind, row);
+  if (group === "Auto & other") return null;
+  return group === "ASINs" ? `https://www.amazon.com/dp/${row.name.toUpperCase()}` : `https://www.amazon.com/s?${new URLSearchParams({ k: row.name })}`;
 }
 type Grain = "daily" | "weekly";
 type Scope = { kind: TermHistoryKind; asin: string; today: string };
@@ -254,13 +260,13 @@ export function TermHistoryPanel({ kind, asin, productName, today, onClose }: { 
             const active = sort.key === key;
             return <th key={key} scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined}><button type="button" disabled={key === "trend" && !recent} title={key === "trend" ? active && !sort.descending ? "Sort biggest gains first" : "Sort biggest drops first" : active && sort.descending ? "Sort lowest to highest" : "Sort highest to lowest"} onClick={() => setSort({ key, descending: active ? !sort.descending : key !== "trend" })}>{active ? sort.descending ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" /> : null}{label}</button></th>;
           })}</tr></thead>
-          <tbody>{rows.map(({ row, totals, trend }) => <Fragment key={row.id}>
-            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{row.detail ? <small>{row.detail}</small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
+          <tbody>{rows.map(({ row, totals, trend }) => { const url = amazonUrl(kind, row); return <Fragment key={row.id}>
+            <tr><th scope="row"><button type="button" aria-haspopup="dialog" title="Show performance history" onClick={() => setDetailId(row.id)}>{row.name}</button>{url ? <a className={s.amazonLink} href={url} target="_blank" rel="noopener noreferrer" title="Open on Amazon" aria-label={`Open ${row.name} on Amazon`}><ExternalLink aria-hidden="true" /></a> : null}{row.detail ? <small>{row.detail}</small> : null}</th><td>{trend ? <TrendCell trend={trend} currency={history.currency} /> : <span className={s.trendLoading}>{daily.error ? "—" : "Loading…"}</span>}</td>{TABLE_METRICS.map(({ key, label }) => {
               const selected = open?.id === row.id && open.metric === key;
               return <td key={key}><button type="button" aria-expanded={selected} aria-label={`${label} ${format(key, totals[key], history.currency)}, show history for ${row.name}`} onClick={() => setOpen(selected ? null : { id: row.id, metric: key })}>{format(key, totals[key], history.currency)}</button></td>;
             })}</tr>
             {open?.id === row.id ? <tr><td colSpan={6} className={s.chartCell}><div className={s.chartHeading}><strong>{METRICS.find(item => item.key === open.metric)!.label} history</strong><GrainButtons grain={grain} onChange={setGrain} /></div><HistoryChart scope={scope} row={row} metrics={[open.metric]} days={days} grain={grain} /></td></tr> : null}
-          </Fragment>)}</tbody>
+          </Fragment>; })}</tbody>
         </table>}
     </div>
   </div>

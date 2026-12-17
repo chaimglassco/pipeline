@@ -927,6 +927,10 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "b00hcmgoqs", "small term"]);
     expect(await within(panel).findAllByRole("img", { name: /^Sales last 7 days/ })).toHaveLength(3);
     expect(within(panel).getByRole("img", { name: "Sales last 7 days $280.00, previous 7 days $280.00" })).toBeVisible();
+    const amazon = within(panel).getByRole("link", { name: "Open big term on Amazon" });
+    expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=big+term");
+    expect(amazon).toHaveAttribute("target", "_blank");
+    expect(within(panel).getByRole("link", { name: "Open b00hcmgoqs on Amazon" })).toHaveAttribute("href", "https://www.amazon.com/dp/B00HCMGOQS");
     const names = () => within(panel).getAllByRole("rowheader").map(cell => cell.textContent);
     fireEvent.click(within(panel).getByRole("button", { name: "Spend" }));
     expect(names()).toEqual(["small term", "b00hcmgoqs", "big term"]);
@@ -972,6 +976,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.click(screen.getByRole("button", { name: "Targets" }));
     const targets = screen.getByRole("dialog", { name: "Targets" });
     expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);
+    expect(within(targets).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.amazon.com/s?k=putty", "https://www.amazon.com/dp/B00HCMGOQS"]);
     for (const [filter, name] of [["Keywords", "putty"], ["ASINs", "B00HCMGOQS"], ["Auto & other", "loose-match"]]) {
       fireEvent.click(within(targets).getByRole("button", { name: filter }));
       expect(within(targets).getAllByRole("rowheader")).toHaveLength(1);
