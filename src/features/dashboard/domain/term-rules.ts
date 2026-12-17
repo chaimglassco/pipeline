@@ -19,6 +19,11 @@ export function matchesTermRule(totals: Record<TermMetric, number | null>, rule:
 /** Text boxes of one rule, keyed "spend min", "spend max"… */
 export type TermRuleText = { id: string; name: string; values: Record<string, string> };
 export const termRuleText = ({ id, name, limits }: TermRule): TermRuleText => ({ id, name, values: Object.fromEntries(RULE_METRICS.flatMap(({ key }) => (["min", "max"] as const).map(end => [`${key} ${end}`, limits[key]?.[end]?.toString() ?? ""]))) });
+/** The filled limits in one line, e.g. "Spend ($) ≥ 20 · Orders ≤ 0". */
+export const describeTermRule = ({ values }: TermRuleText) => RULE_METRICS.flatMap(({ key, label }) => {
+  const [min, max] = ["min", "max"].map(end => (values[`${key} ${end}`] ?? "").trim());
+  return min && max ? [min === max ? `${label} = ${min}` : `${label} ${min}–${max}`] : min ? [`${label} ≥ ${min}`] : max ? [`${label} ≤ ${max}`] : [];
+}).join(" · ");
 /** The rule, or what to fix. */
 export function parseTermRule({ id, name, values }: TermRuleText): TermRule | string {
   if (!name.trim()) return "Give every rule a name.";

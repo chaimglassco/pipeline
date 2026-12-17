@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { matchesTermRule, parseTermRule, readTermRules, saveTermRules, type TermRule } from "./term-rules";
+import { describeTermRule, matchesTermRule, parseTermRule, readTermRules, saveTermRules, type TermRule } from "./term-rules";
 
 const rule = (name: string, values: Record<string, string>) => parseTermRule({ id: "1", name, values });
 const totals = (change = {}) => ({ spend: 20, sales: 0, orders: 0, acos: null, clicks: 10, impressions: 500, ...change });
@@ -16,6 +16,10 @@ describe("search term rules", () => {
     const low = rule("Low ACOS", { "acos max": "25" }) as TermRule;
     expect(matchesTermRule(totals(), low)).toBe(false);
     expect(matchesTermRule(totals({ sales: 80, acos: 25 }), low)).toBe(true);
+  });
+
+  it("describes the filled limits", () => {
+    expect(describeTermRule({ id: "1", name: "", values: { "spend min": "20", "orders max": "0", "acos min": "10", "acos max": "25", "clicks min": "3", "clicks max": "3" } })).toBe("Spend ($) ≥ 20 · Orders ≤ 0 · ACOS (%) 10–25 · Clicks = 3");
   });
 
   it("says what to fix", () => {

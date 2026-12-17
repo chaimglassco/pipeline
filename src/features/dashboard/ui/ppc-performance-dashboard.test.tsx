@@ -998,6 +998,13 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.change(within(rules).getByLabelText("Spend ($) max"), { target: { value: "8" } });
     fireEvent.click(within(rules).getByRole("button", { name: "Save rules" }));
     expect(screen.queryByRole("dialog", { name: "Search term rules" })).toBeNull();
+    // Saved rules open collapsed with their limits in view.
+    fireEvent.click(within(panel).getByRole("button", { name: "Search term rules" }));
+    const savedRule = screen.getByRole("button", { name: /Spend up to 8.*≤ 8/ });
+    expect(screen.queryByLabelText("Rule name")).toBeNull();
+    fireEvent.click(savedRule);
+    expect(screen.getByLabelText("Rule name")).toHaveValue("Spend up to 8");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const shown = () => screen.getAllByRole("rowheader").filter(cell => panel.contains(cell) || cell.closest("[aria-label='Search Terms']")).map(cell => cell.textContent);
     expect(shown()).toEqual(["b00hcmgoqs", "lead came"]);
     fireEvent.click(within(panel).getByRole("button", { name: "Close Search Terms" }));
