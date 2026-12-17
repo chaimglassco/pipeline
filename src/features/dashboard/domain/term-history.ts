@@ -1,6 +1,6 @@
 import { addDaysIso, startOfWeekIso } from "./ppc-dashboard-state";
 
-export type TermHistoryKind = "str" | "targets";
+export type TermHistoryKind = "str" | "targets" | "campaigns";
 export type TermMetric = "spend" | "sales" | "orders" | "acos" | "impressions" | "clicks";
 /** totals: the last 90 days as three 30-day ranges. recent / earlier / oldest: each day of the newest, middle and oldest 30 days. */
 export type TermHistoryPart = "totals" | "recent" | "earlier" | "oldest";

@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   const kind = search.get("kind");
   const part = search.get("part");
   if (!/^[A-Z0-9]{10}$/.test(asin)) return errorResponse("A valid ASIN is required.", 400);
-  if (kind !== "str" && kind !== "targets") return errorResponse("Choose search terms or targets.", 400);
+  if (kind !== "str" && kind !== "targets" && kind !== "campaigns") return errorResponse("Choose search terms, targets or campaigns.", 400);
 
   const targeting = kind === "str" && part === "targeting";
   if (!targeting && part !== "totals" && part !== "recent" && part !== "earlier" && part !== "oldest") return errorResponse("Choose totals or daily history.", 400);

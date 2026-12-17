@@ -13,7 +13,7 @@ import { TermHistoryPanel } from "./term-history-panel";
 import Image from "next/image";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Bold, CalendarDays, Check, CheckCircle2, Clock3,
-  FileText, Flag, GitCompareArrows, Italic, KeyRound, LayoutDashboard, Underline, List, ListOrdered, Package, Plus, RefreshCw, Search, Table2, Target, Trash2, X,
+  FileText, Flag, GitCompareArrows, Italic, KeyRound, LayoutDashboard, Underline, List, ListOrdered, Megaphone, Package, Plus, RefreshCw, Search, Table2, Target, Trash2, X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { withPpcBasePath } from "@/lib/glassco-apps";
@@ -335,7 +335,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [periodsCollapsed, setPeriodsCollapsed] = useState(false);
   const [manualEditorOpen,setManualEditorOpen]=useState(false);
   const [goalHistoryOpen, setGoalHistoryOpen] = useState(false);
-  const [planningPopup, setPlanningPopup] = useState<"" | "goals" | "actions" | "summary" | "str" | "targets">("");
+  const [planningPopup, setPlanningPopup] = useState<"" | "goals" | "actions" | "summary" | "str" | "targets" | "campaigns">("");
   const [budgetHistoryView, setBudgetHistoryView] = useState({ key: "", page: 1 });
   const [monthPickerYear, setMonthPickerYear] = useState(Number(initialToday.slice(0, 4)));
   const currentWeekStart = initialWeekStart;
@@ -964,11 +964,11 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           {(visible => <div className={visible ? ws.performanceSync : "sr-only"}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}{visible ? null : displayedPerformanceLoad.warnings.map(warning => <span key={warning}>{warning}</span>)}</div>)(displayedPerformanceLoad.status === "error" || !!displayedPerformanceLoad.authorizationUrl)}
 
           <section ref={weeklyTableRef} className={`${ws.card} ${ws.performanceCard} ${ws.weeklyTableCard}`} aria-labelledby="weekly-table-heading">
-            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button></div> : null}</div>
+            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("campaigns")}><Megaphone aria-hidden="true" />Campaigns</button></div> : null}</div>
             <WeeklyPerformanceTable columns={performanceColumns} selectedWeekStart={activeWeekStart} importedLocked={importedMetricsLocked} onChange={patchReport} />
           </section>
 
-          {planningPopup === "str" || planningPopup === "targets" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
+          {planningPopup === "str" || planningPopup === "targets" || planningPopup === "campaigns" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
 
           <div className={planningPopup === "summary" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Weekly Summary" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" className={ws.planningPopupClose} aria-label="Close Weekly Summary" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
           <SummaryColumns>

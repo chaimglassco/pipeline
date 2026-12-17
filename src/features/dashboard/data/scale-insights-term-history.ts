@@ -7,7 +7,10 @@ import { termHistorySlices, type TermHistory, type TermHistoryKind, type TermHis
 const TOOLS: Record<TermHistoryKind, string[]> = {
   str: ["get_search_term_performance"],
   targets: ["get_keyword_performance", "get_target_performance"],
+  campaigns: ["get_product_ads_performance"],
 };
+const PRODUCT_ADS = "get_product_ads_performance";
+const AD_TYPES: Record<string, string> = { SP: "Sponsored Products", SB: "Sponsored Brands", SD: "Sponsored Display" };
 const PARALLEL_CALLS = 6;
 const ASIN = /^b0[a-z0-9]{8}$/i;
 
@@ -22,6 +25,10 @@ function amount(value: unknown) {
 
 /** Search terms merge across campaigns. Keywords and targets stay one row each, by their Amazon ID. */
 function describe(kind: TermHistoryKind, metrics: Record<string, unknown>) {
+  if (kind === "campaigns") {
+    const adType = text(metrics.ad_type), id = String(metrics.campaign_id ?? "");
+    return { id, name: text(metrics.campaign_name) || id, detail: AD_TYPES[adType] ?? adType, campaignUrl: amazonCampaignUrl(adType, id) };
+  }
   if (kind === "str") {
     const name = text(metrics.SearchTerm);
     return { id: name.toLowerCase(), name, detail: "" };
@@ -38,9 +45,16 @@ async function loadReport(tool: string, { asin, country }: { asin: string; count
   const rows: Record<string, unknown>[] = [];
   let currency = "", dataAsOf = "";
   for (let page = 1, more = true; more; page += 1) {
+    // The product ads report pages by page_size (at most 100) and returns rows and meta, not opps and oppMeta.
+    const productAds = tool === PRODUCT_ADS;
     const payload = unwrapScaleInsightsPayload(await callTool(tool, {
-      asin_list: [asin], country, start_date: startDate, end_date: endDate, mode: "raw", sort_by: "cost", count: 500, page,
+      asin_list: [asin], country, start_date: startDate, end_date: endDate, page, ...productAds ? { page_size: 100, sort_by: "spend" } : { mode: "raw", sort_by: "cost", count: 500 },
     }));
+    if (productAds && Array.isArray(payload.rows) && isRecord(payload.meta)) {
+      rows.push(...payload.rows.filter(isRecord).map(row => ({ ...row, Spend: row.spend, Sales: row.sales, Orders: row.orders, Clicks: row.clicks, Impressions: row.impressions })));
+      more = payload.meta.has_next_page === true && payload.rows.length > 0;
+      continue;
+    }
     // A quota or error reply has no row list. Failing here keeps missing data from showing as zeros.
     if (!Array.isArray(payload.opps) || !isRecord(payload.oppMeta)) throw new ScaleInsightsDataError("invalid_response", "Scale Insights did not return the report. Its request limit may be used up; try again later.");
     rows.push(...payload.opps.map(item => isRecord(item) && isRecord(item.metrics) ? item.metrics : {}));

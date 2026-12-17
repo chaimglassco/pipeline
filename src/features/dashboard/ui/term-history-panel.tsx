@@ -24,14 +24,17 @@ const METRICS: { key: TermMetric; label: string; color: string }[] = [
 const TARGETED_FILTERS = ["All", "Targeted", "Not targeted"] as const;
 const MAX_METRICS = 3;
 const TABLE_METRICS = METRICS.slice(0, 4);
-const FILTERS: Record<TermHistoryKind, string[]> = { str: ["All", "Search terms", "ASINs"], targets: ["All", "Keywords", "ASINs", "Auto & other"] };
+const FILTERS: Record<TermHistoryKind, string[]> = { str: ["All", "Search terms", "ASINs"], targets: ["All", "Keywords", "ASINs", "Auto & other"], campaigns: ["All", "Sponsored Products", "Sponsored Brands", "Sponsored Display"] };
 function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
+  if (kind === "campaigns") return row.detail;
   if (/^b0[a-z0-9]{8}$/i.test(row.name)) return "ASINs";
   if (kind === "str") return "Search terms";
   return /^(exact|phrase|broad)\b/i.test(row.detail) ? "Keywords" : "Auto & other";
 }
 /** ASINs open their product page, everything else an Amazon search, without the + of broad match modifiers. Auto and category targets are not something a shopper can search. */
 function amazonUrl(kind: TermHistoryKind, row: TermHistoryRow) {
+  // A campaign opens in Amazon Ads.
+  if (kind === "campaigns") return row.campaignUrl ?? null;
   const group = rowGroup(kind, row);
   if (group === "Auto & other") return null;
   return group === "ASINs" ? `https://www.amazon.com/dp/${row.name.toUpperCase()}` : `https://www.amazon.com/s?${new URLSearchParams({ k: kind === "targets" ? row.name.replace(/\+/g, " ").trim() : row.name })}`;
@@ -238,8 +241,8 @@ function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, 
 }
 
 export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose }: { kind: TermHistoryKind; asin: string; sku: string; productName: string; today: string; onClose: () => void }) {
-  const title = kind === "str" ? "Search Terms" : "Targets";
-  const noun = kind === "str" ? "Search term" : "Target";
+  const title = { str: "Search Terms", targets: "Targets", campaigns: "Campaigns" }[kind];
+  const noun = { str: "Search term", targets: "Target", campaigns: "Campaign" }[kind];
   const scope = { kind, asin, today };
   const state = useTermHistory(scope, "totals");
   const [grain, setGrain] = useState<Grain>("daily");
@@ -306,7 +309,7 @@ export function TermHistoryPanel({ kind, asin, sku, productName, today, onClose 
             <button type="button" className={s.gear} aria-haspopup="dialog" aria-label="Search term rules" title="Search term rules" onClick={() => setEditingRules(true)}><Settings aria-hidden="true" /></button></> : null}
         </div>
       </header>
-      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. A blue check means you made a campaign file for it here and Scale Insights has not reported it yet. Tick search terms to create campaigns for them or negate them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}</p> : null}
+      {history ? <p className={s.note}>Click a {noun.toLowerCase()} for its full history, or a number for that metric only. Sales from the last 7 days can still grow. Sales trend compares the last 7 days with the 7 before: blue is up 20% or more, red is down 20% or more, gray is steady or under 3 orders.{kind === "str" ? " A check means this product already targets the term or ASIN itself, an X means it does not; point at the mark for the match type. A blue check means you made a campaign file for it here and Scale Insights has not reported it yet. Tick search terms to create campaigns for them or negate them." : ""}{kind === "targets" ? " Scale Insights reports each target for its whole campaign, so a campaign shared with other products includes their numbers." : ""}{kind === "campaigns" ? " Sponsored Products and Display numbers are this product's own ad. Sponsored Brands numbers are the whole ad group, which can include other products. The link opens the campaign in Amazon Ads." : ""}</p> : null}
       {daily.error ? <LoadError state={daily} /> : null}
       {targeting.error ? <LoadError state={targeting} /> : null}
       {state.error ? <LoadError state={state} />

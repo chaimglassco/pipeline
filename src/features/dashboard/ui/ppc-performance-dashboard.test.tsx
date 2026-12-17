@@ -893,7 +893,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
     const openers = screen.getAllByRole("button").filter(button => button.getAttribute("aria-haspopup") === "dialog");
-    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets"]);
+    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets", "Campaigns"]);
     for (const [index, name] of ["Strategic Goals", "Action Items", "Weekly Summary"].entries()) {
       const panel = screen.getByRole("dialog", { name });
       expect(panel.className).toMatch(/planningPopupHidden/);
@@ -1117,6 +1117,16 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     }
     fireEvent.click(within(targets).getByRole("button", { name: "loose-match" }));
     expect(within(screen.getByRole("dialog", { name: "Performance history for loose-match" })).getByRole("button", { name: "Impressions—" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    vi.mocked(fetch).mockImplementation(async input => historyFor(input, [{ id: "Auto campaign", detail: "Sponsored Products", campaignUrl: "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", spend: 3, sales: 9 }, { id: "Display campaign", detail: "Sponsored Display", spend: 2, sales: 9 }]));
+    fireEvent.click(screen.getByRole("button", { name: "Campaigns" }));
+    const campaigns = screen.getByRole("dialog", { name: "Campaigns" });
+    expect(await within(campaigns).findAllByRole("rowheader")).toHaveLength(2);
+    expect(within(campaigns).getByRole("link", { name: "Open Auto campaign on Amazon" })).toHaveAttribute("href", "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups");
+    fireEvent.change(within(campaigns).getByRole("combobox", { name: "Show" }), { target: { value: "Sponsored Display" } });
+    expect(within(campaigns).getAllByRole("rowheader")).toHaveLength(1);
   });
 
   it("imports the Amazon bulk file as the PPC report and says when its ad sales are not final", async () => {

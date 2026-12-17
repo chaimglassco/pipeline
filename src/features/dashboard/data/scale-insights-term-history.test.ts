@@ -37,6 +37,18 @@ it("keeps the ad groups a search term came from, per date range", async () => {
   expect(list(60)).toEqual([["SB", "8", 5, true], ["SP", "9", 4, false], ["SP", "7", 3, false]]);
 });
 
+it("lists the campaigns that advertise the product, from the product ads report", async () => {
+  const ad = (campaign_id: number, ad_type: string, spend: number) => ({ campaign_id, campaign_name: `C${campaign_id}`, ad_type, ad_group_id: spend, spend, sales: 10, orders: 1, clicks: 4, impressions: 100 });
+  const callTool = vi.fn(async (_tool: string, args: Record<string, unknown>) => ({ structuredContent: args.page === 1
+    ? { meta: { has_next_page: true }, rows: [ad(7, "SP", 2), ad(8, "SD", 1)] }
+    : { meta: { has_next_page: false }, rows: args.end_date === "2026-12-15" ? [ad(7, "SP", 3)] : [] } }) as never);
+  const history = await loadTermHistory({ ...params, kind: "campaigns", part: "totals" }, callTool);
+  expect(callTool).toHaveBeenCalledWith("get_product_ads_performance", expect.objectContaining({ asin_list: [params.asin], page_size: 100, page: 2 }));
+  expect(history.rows.map(row => [row.name, row.detail, row.campaignUrl, termTotals(row, 30).spend, termTotals(row, 30).impressions])).toEqual([
+    ["C7", "Sponsored Products", "https://advertising.amazon.com/cm/sp/campaigns/7/ad-groups", 5, 200], ["C8", "Sponsored Display", "https://advertising.amazon.com/cm/sd/campaigns/8/ad-groups", 1, 100],
+  ]);
+});
+
 it("charts each day, and groups days into Wednesday to Tuesday reporting weeks", async () => {
   const callTool = vi.fn(async (_tool: string, args: Record<string, unknown>) => reply(args.start_date === "2026-12-01" ? [] : [term("whiting", "$1.00", "$4.00", "1")]));
   const recent = await loadTermHistory({ ...params, kind: "str", part: "recent" }, callTool);
