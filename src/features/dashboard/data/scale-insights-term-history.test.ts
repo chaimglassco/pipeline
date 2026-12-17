@@ -1,25 +1,30 @@
 import { expect, it, vi } from "vitest";
-import { termPoints, termTotals } from "../domain/term-history";
+import { termHistorySlices, termPoints, termTotals } from "../domain/term-history";
 import { loadTermHistory, loadTermTargeting } from "./scale-insights-term-history";
 
 const reply = (opps: unknown[], hasNext = false) => ({ structuredContent: { agg: { Currency: "USD" }, oppMeta: { has_next_page: hasNext, data_as_of: "now" }, opps } }) as never;
 const term = (SearchTerm: string, Spend: string, Sales: string, Orders: string, CampaignName = "A") => ({ metrics: { SearchTerm, Spend, Sales, Orders, CampaignName, Clicks: Spend === "$0.00" ? "0" : "3", Impressions: Spend === "$0.00" ? "0" : "1,200" } });
 const params = { asin: "B012345678", country: "US", endDate: "2026-12-15" };
 
-it("merges a search term across campaigns and pages, and totals 30 and 60 days", async () => {
+it("merges a search term across campaigns and pages, and totals 30, 60 and 90 days", async () => {
   const callTool = vi.fn(async (_tool: string, args: Record<string, unknown>) => {
     if (args.end_date === "2026-12-15") return args.page === 1
       ? reply([term("whiting", "$5.00", "$1,020.00", "2"), term("unused", "$0.00", "$0.00", "0")], true)
       : reply([term("Whiting", "$5.20", "$0.00", "0", "B")]);
     if (args.end_date === "2026-11-15") return reply([term("whiting", "$10.00", "$0.00", "0")]);
+    if (args.end_date === "2026-10-16") return reply([term("whiting", "$1.00", "$0.00", "0"), term("old", "$3.00", "$0.00", "0")]);
     return reply([]);
   });
   const history = await loadTermHistory({ ...params, kind: "str", part: "totals" }, callTool);
-  expect(callTool).toHaveBeenCalledTimes(3);
-  expect(history.slices).toEqual([{ startDate: "2026-10-17", endDate: "2026-11-15" }, { startDate: "2026-11-16", endDate: "2026-12-15" }]);
-  expect(history.rows).toHaveLength(1);
-  expect(termTotals(history.rows[0], 30)).toEqual({ spend: 10.2, sales: 1020, orders: 2, acos: expect.closeTo(1), clicks: 6, impressions: 2400 });
-  expect(termTotals(history.rows[0], 60).spend).toBeCloseTo(20.2);
+  expect(callTool).toHaveBeenCalledTimes(4);
+  expect(history.slices).toEqual([{ startDate: "2026-09-17", endDate: "2026-10-16" }, { startDate: "2026-10-17", endDate: "2026-11-15" }, { startDate: "2026-11-16", endDate: "2026-12-15" }]);
+  expect(history.rows.map(row => row.name)).toEqual(expect.arrayContaining(["whiting", "old"]));
+  const whiting = history.rows.find(row => row.id === "whiting")!;
+  expect(history.rows).toHaveLength(2);
+  expect(termTotals(whiting, 30)).toEqual({ spend: 10.2, sales: 1020, orders: 2, acos: expect.closeTo(1), clicks: 6, impressions: 2400 });
+  expect(termTotals(whiting, 60).spend).toBeCloseTo(20.2);
+  expect(termTotals(whiting, 90).spend).toBeCloseTo(21.2);
+  expect(termHistorySlices("2026-12-15", "oldest").map(slice => slice.startDate)).toEqual(expect.arrayContaining(["2026-09-17", "2026-10-16"]));
 });
 
 it("charts each day, and groups days into Wednesday to Tuesday reporting weeks", async () => {

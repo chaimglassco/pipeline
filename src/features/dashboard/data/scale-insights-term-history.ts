@@ -52,11 +52,11 @@ async function loadReport(tool: string, { asin, country }: { asin: string; count
 }
 
 /**
- * Which search terms of the last 60 days the product already targets itself. The keyword report leaves out keywords
+ * Which search terms of the last 90 days the product already targets itself. The keyword report leaves out keywords
  * without impressions, so exact keywords are also looked up directly (at most 100 terms per call).
  */
 export async function loadTermTargeting(params: { asin: string; country: string; endDate: string }, callTool: ScaleInsightsToolCaller): Promise<TermTargeting> {
-  const [older, newer] = termHistorySlices(params.endDate, "totals"), range = { startDate: older.startDate, endDate: newer.endDate };
+  const range = { startDate: termHistorySlices(params.endDate, "totals")[0].startDate, endDate: params.endDate };
   const [searches, keywords, targets] = await Promise.all(["get_search_term_performance", ...TOOLS.targets].map(tool => loadReport(tool, params, range, callTool)));
   const found = new Map<string, Set<string>>();
   const add = (name: string, type: string) => { const key = name.replace(/\+/g, " ").trim().replace(/\s+/g, " ").toLowerCase(); found.set(key, (found.get(key) ?? new Set()).add(type)); };

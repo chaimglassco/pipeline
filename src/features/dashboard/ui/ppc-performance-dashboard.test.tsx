@@ -910,7 +910,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     }
   });
 
-  it("opens search terms from the six-week table and charts the clicked metric for 30 or 60 days", async () => {
+  it("opens search terms from the six-week table and charts the clicked metric for 30, 60 or 90 days", async () => {
     // Values are per day; a totals range covers 30 days.
     const historyFor = (input: unknown, rows: { spend: number; sales: number; id: string; detail?: string; campaign?: string; campaignUrl?: string }[]) => {
       const part = new URL(String(input), "http://localhost").searchParams.get("part")!;
@@ -931,6 +931,14 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const bigRow = within(panel).getByRole("button", { name: "big term" }).closest("tr")!;
     expect(await within(bigRow).findByRole("img", { name: "Targeted as broad, exact" })).toBeVisible();
     expect(within(panel).getAllByRole("img", { name: "Not targeted" })).toHaveLength(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "Targeted" }));
+    expect(within(panel).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["big term"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Not targeted" }));
+    expect(within(panel).getAllByRole("rowheader").map(cell => cell.textContent)).toEqual(["b00hcmgoqs"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Search terms" }));
+    expect(within(panel).getByText(/No rows under “Search terms” and “Not targeted”/)).toBeVisible();
+    within(panel).getAllByRole("button", { name: "All" }).forEach(button => fireEvent.click(button));
+    expect(within(panel).getAllByRole("rowheader")).toHaveLength(3);
     const amazon = within(panel).getByRole("link", { name: "Open big term on Amazon" });
     expect(amazon).toHaveAttribute("href", "https://www.amazon.com/s?k=big+term");
     expect(amazon).toHaveAttribute("target", "_blank");
@@ -973,6 +981,10 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(within(panel).getByRole("button", { name: "Spend $600.00, show history for big term" })).toBeVisible();
     expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 60 days" })).querySelectorAll("rect")).toHaveLength(60);
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(4);
+    fireEvent.click(within(panel).getByRole("button", { name: "90 Days" }));
+    expect(within(panel).getByRole("button", { name: "Spend $900.00, show history for big term" })).toBeVisible();
+    expect((await within(panel).findByRole("group", { name: "Daily Spend history for big term, last 90 days" })).querySelectorAll("rect")).toHaveLength(90);
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/term-history?"))).toHaveLength(5);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
 

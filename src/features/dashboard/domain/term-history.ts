@@ -2,8 +2,9 @@ import { addDaysIso, startOfWeekIso } from "./ppc-dashboard-state";
 
 export type TermHistoryKind = "str" | "targets";
 export type TermMetric = "spend" | "sales" | "orders" | "acos" | "impressions" | "clicks";
-/** totals: the older and newer 30 days as two ranges. recent / earlier: each day of the newer / older 30 days. */
-export type TermHistoryPart = "totals" | "recent" | "earlier";
+/** totals: the last 90 days as three 30-day ranges. recent / earlier / oldest: each day of the newest, middle and oldest 30 days. */
+export type TermHistoryPart = "totals" | "recent" | "earlier" | "oldest";
+export type TermDays = 30 | 60 | 90;
 /** One search term or target, with one value per slice, oldest first. impressions is null when Scale Insights does not report them (product and auto targets). Targets carry their match or target type in detail, and their campaign with its Amazon Ads page. */
 export type TermHistoryRow = { id: string; name: string; detail: string; campaign?: string; campaignUrl?: string | null; spend: number[]; sales: number[]; orders: number[]; clicks: number[]; impressions: number[] | null };
 export type TermHistory = { slices: { startDate: string; endDate: string }[]; rows: TermHistoryRow[]; currency: string; dataAsOf: string; targeting?: TermTargeting };
@@ -12,8 +13,8 @@ export type TermTargeting = Record<string, string[]>;
 export type TermPoint = { startDate: string; endDate: string } & Record<TermMetric, number | null>;
 
 export function termHistorySlices(endDate: string, part: TermHistoryPart) {
-  if (part === "totals") return [{ startDate: addDaysIso(endDate, -59), endDate: addDaysIso(endDate, -30) }, { startDate: addDaysIso(endDate, -29), endDate }];
-  const first = addDaysIso(endDate, part === "recent" ? -29 : -59);
+  if (part === "totals") return [89, 59, 29].map(back => ({ startDate: addDaysIso(endDate, -back), endDate: addDaysIso(endDate, 29 - back) }));
+  const first = addDaysIso(endDate, { recent: -29, earlier: -59, oldest: -89 }[part]);
   return Array.from({ length: 30 }, (_, index) => { const day = addDaysIso(first, index); return { startDate: day, endDate: day }; });
 }
 
@@ -23,7 +24,7 @@ function metrics({ spend, sales, orders, clicks, impressions }: Sums): Record<Te
 }
 
 /** Totals over the newest `days` days, from the "totals" part. ACOS is null without sales. */
-export function termTotals(row: TermHistoryRow, days: 30 | 60) {
+export function termTotals(row: TermHistoryRow, days: TermDays) {
   const sum = (values: number[]) => values.slice(-days / 30).reduce((total, value) => total + value, 0);
   return metrics({ spend: sum(row.spend), sales: sum(row.sales), orders: sum(row.orders), clicks: sum(row.clicks), impressions: row.impressions && sum(row.impressions) });
 }
