@@ -1,0 +1,35 @@
+.header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.header h3 { margin: 0; font-size: 18px; font-weight: 700; }
+.header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.range { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.range button { min-height: 30px; padding: 4px 12px; border: 0; background: #fff; color: #37352f; font-size: 12px; font-weight: 600; }
+.range button:hover { background: #f3f3f2; }
+.range button[aria-pressed="true"] { background: #37352f; color: #fff; }
+.range button:focus-visible, .table button:focus-visible { outline: 2px solid #37352f; outline-offset: -2px; }
+.note { margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.message { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 24px 0; font-size: 13px; }
+.message a { text-decoration: underline; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { padding: 0; border-bottom: 1px solid var(--border); text-align: right; }
+.table thead th { position: sticky; top: -48px; z-index: 1; padding: 8px; background: #f7f6f3; color: var(--muted); font-size: 12px; font-weight: 600; }
+.table th:first-child { padding: 8px; text-align: left; }
+.table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.table tbody th small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.table td button { width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: #37352f; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.table td button:hover { background: #e6e5e1; }
+.table td button[aria-expanded="true"] { background: #37352f; color: #fff; }
+.table .chartCell { padding: 12px 8px; background: #fbfbfa; text-align: left; font-size: 12px; }
+.chart { position: relative; margin-top: 8px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.grid { stroke: var(--border); }
+.guide { stroke: #c8c6c0; }
+.line { fill: none; stroke: #37352f; stroke-width: 2; stroke-linejoin: round; }
+.dot { fill: #37352f; stroke: #fbfbfa; stroke-width: 2; }
+.hit { fill: transparent; outline: none; }
+.tooltip { position: absolute; top: 8px; z-index: 2; min-width: 150px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; box-shadow: 0 6px 16px rgba(15, 15, 15, .14); pointer-events: none; transform: translateX(12px); }
+.tooltip[data-side="left"] { transform: translateX(calc(-100% - 12px)); }
+.tooltip dl { display: grid; gap: 2px; margin: 4px 0 0; }
+.tooltip dl div { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
+.tooltip dl div[data-active="true"] { color: #37352f; font-weight: 700; }
+.tooltip dd { margin: 0; font-variant-numeric: tabular-nums; }

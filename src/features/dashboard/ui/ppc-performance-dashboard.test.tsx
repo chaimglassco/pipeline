@@ -892,7 +892,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
     const openers = screen.getAllByRole("button").filter(button => button.getAttribute("aria-haspopup") === "dialog");
-    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary"]);
+    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets"]);
     for (const [index, name] of ["Strategic Goals", "Action Items", "Weekly Summary"].entries()) {
       const panel = screen.getByRole("dialog", { name });
       expect(panel.className).toMatch(/planningPopupHidden/);
@@ -907,6 +907,27 @@ it("refreshes every product at once so switching products needs no new Scale Ins
       fireEvent.mouseDown(panel);
       expect(panel.className).toMatch(/planningPopupHidden/);
     }
+  });
+
+  it("opens search terms from the six-week table and charts the clicked metric for 30 or 60 days", async () => {
+    const slices = Array.from({ length: 12 }, (_, index) => ({ startDate: addDaysIso("2026-06-29", index * 5), endDate: addDaysIso("2026-07-03", index * 5) }));
+    const row = (id: string, spend: number[]) => ({ id, name: id, detail: "", spend, sales: spend.map(value => value * 4), orders: spend.map(() => 1) });
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/api/dashboard/term-history?")
+      ? { ok: true, status: 200, json: async () => ({ history: { slices, rows: [row("small term", Array(12).fill(1)), row("big term", Array(12).fill(10))], currency: "USD", dataAsOf: "" } }) } as Response
+      : original(input, init));
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    fireEvent.click(await screen.findByRole("button", { name: "STR" }));
+    const panel = screen.getByRole("dialog", { name: "Search Terms" });
+    expect((await within(panel).findAllByRole("rowheader")).map(cell => cell.textContent)).toEqual(["big term", "small term"]);
+    expect(within(panel).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Search term", "Spend", "Sales", "Orders", "ACOS"]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Spend $60.00, show history for big term" }));
+    expect(within(panel).getByRole("group", { name: "Spend history for big term, last 30 days" }).querySelectorAll("circle")).toHaveLength(6);
+    fireEvent.click(within(panel).getByRole("button", { name: "60 Days" }));
+    expect(within(panel).getByRole("button", { name: "Spend $120.00, show history for big term" })).toBeVisible();
+    expect(within(panel).getByRole("group", { name: "Spend history for big term, last 60 days" }).querySelectorAll("circle")).toHaveLength(12);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Search Terms" })).toBeNull();
   });
 
   it("imports the Amazon bulk file as the PPC report and says when its ad sales are not final", async () => {

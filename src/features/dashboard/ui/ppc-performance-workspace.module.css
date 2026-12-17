@@ -150,6 +150,7 @@ summary.performanceTitleBar::-webkit-details-marker { display: none; }
 .performanceCollapse:not([open]) .performanceHeading h3::after { transform: rotate(-90deg); }
 .performanceCollapse:not([open]) > .performanceTitleBar { padding-bottom: 0; border-bottom: 0; }
 .performanceHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.performanceHeadingButtons { display: flex; gap: 8px; margin-left: auto; }
 .performanceHeading h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.025em; }
 .performanceHeading h3 svg { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 4px; background: black; color: white; }
 .targetAcosField { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; background: black; border: 1px solid black; border-radius: 4px; color: white; font: 500 11px/1.5 var(--mono); text-transform: uppercase; }
