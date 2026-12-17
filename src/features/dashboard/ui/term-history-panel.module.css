@@ -14,6 +14,7 @@
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 8px 0 16px; }
 .tiles button { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #37352f; text-align: left; }
 .tiles button:hover { background: #f3f3f2; }
+.tiles button[aria-pressed="true"] { border-color: #37352f; box-shadow: inset 0 0 0 1px #37352f; }
 .tiles button:disabled { background: #f7f6f3; color: var(--muted); cursor: not-allowed; }
 .tiles i, .tooltip i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 .tiles span { color: var(--muted); font-size: 12px; }

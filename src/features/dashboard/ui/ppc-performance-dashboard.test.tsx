@@ -939,10 +939,12 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect((await within(popup).findByRole("group", { name: "Daily Spend and Sales history for big term, last 30 days" })).querySelectorAll("path")).toHaveLength(2);
     fireEvent.click(within(popup).getByRole("button", { name: "Impressions3,000" }));
     fireEvent.click(within(popup).getByRole("button", { name: "Clicks60" }));
-    expect(within(popup).getByRole("group", { name: "Daily Spend and Sales and Impressions and Clicks history for big term, last 30 days" }).querySelectorAll("path")).toHaveLength(4);
+    // The fourth metric replaces Spend, the first one picked. Impressions are bars, the others lines.
+    const compared = within(popup).getByRole("group", { name: "Daily Sales and Impressions and Clicks history for big term, last 30 days" });
+    expect(compared.querySelectorAll("path")).toHaveLength(2);
+    expect(compared.querySelectorAll("[data-bars=impressions] rect")).toHaveLength(30);
     fireEvent.click(within(popup).getByRole("button", { name: "Impressions3,000" }));
     fireEvent.click(within(popup).getByRole("button", { name: "Clicks60" }));
-    fireEvent.click(within(popup).getByRole("button", { name: "Spend$300.00" }));
     fireEvent.click(within(popup).getByRole("button", { name: "Sales$1,200.00" }));
     expect(within(popup).getByRole("button", { name: "Sales$1,200.00" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(popup).getByRole("button", { name: "60 Days" }));

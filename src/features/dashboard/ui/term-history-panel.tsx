@@ -16,6 +16,7 @@ const METRICS: { key: TermMetric; label: string; color: string }[] = [
   { key: "impressions", label: "Impressions", color: "#0f4a96" },
   { key: "clicks", label: "Clicks", color: "#8a1f5c" },
 ];
+const MAX_METRICS = 3;
 const TABLE_METRICS = METRICS.slice(0, 4);
 const FILTERS: Record<TermHistoryKind, string[]> = { str: ["All", "Search terms", "ASINs"], targets: ["All", "Keywords", "ASINs", "Auto & other"] };
 function rowGroup(kind: TermHistoryKind, row: TermHistoryRow) {
@@ -121,7 +122,7 @@ function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: s
     const runs: [number, number][][] = [[]];
     values.forEach((value, index) => { if (value == null) runs.push([]); else runs.at(-1)!.push([x(index), y(value)]); });
     const dots = values.flatMap((value, index) => value != null && (grain === "weekly" || index === active || (values[index - 1] ?? null) == null && (values[index + 1] ?? null) == null) ? [{ index, y: y(value) }] : []);
-    return { ...item, top, y, path: runs.map(smoothPath).join(""), dots };
+    return { ...item, top, y, values, path: runs.map(smoothPath).join(""), dots };
   });
   return <div className={s.chart} onMouseLeave={() => setActive(null)}>
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={`${grain === "daily" ? "Daily" : "Weekly"} ${lines.map(item => item.label).join(" and ")} history for ${name}, last ${days} days`}>
@@ -134,7 +135,8 @@ function HistoryPlot({ name, points, metrics, days, grain, currency }: { name: s
         </g>;
       }) : null}
       {active != null ? <line x1={x(active)} x2={x(active)} y1={TOP} y2={BOTTOM} className={s.guide} /> : null}
-      {lines.map(({ key, color, path, dots }) => <g key={key}>
+      {lines.filter(item => item.key === "impressions").map(({ key, color, values, y }) => <g key={key} data-bars={key}>{values.map((value, index) => value ? <rect key={points[index].startDate} x={x(index) - Math.min(step * .32, 24)} width={Math.min(step * .64, 48)} y={y(value)} height={BOTTOM - y(value)} rx={Math.min(3, (BOTTOM - y(value)) / 2)} fill={color} fillOpacity={index === active ? .5 : .28} /> : null)}</g>)}
+      {lines.filter(item => item.key !== "impressions").map(({ key, color, path, dots }) => <g key={key}>
         <path d={path} stroke={color} className={s.line} />
         {dots.map(dot => <circle key={dot.index} cx={x(dot.index)} cy={dot.y} r={dot.index === active ? 6 : 4} fill={color} className={s.dot} />)}
       </g>)}
@@ -160,8 +162,8 @@ function GrainButtons({ grain, onChange }: { grain: Grain; onChange: (grain: Gra
 
 function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, onClose }: { scope: Scope; row: TermHistoryRow; days: 30 | 60; grain: Grain; history: TermHistory; onGrain: (grain: Grain) => void; onDays: (days: 30 | 60) => void; onClose: () => void }) {
   const [metrics, setMetrics] = useState<TermMetric[]>(["spend", "sales"]);
-  // At least one metric stays selected, so the chart is never empty.
-  const toggle = (key: TermMetric) => setMetrics(current => !current.includes(key) ? [...current, key] : current.length > 1 ? current.filter(item => item !== key) : current);
+  // One to three metrics: the last one cannot be removed, and a fourth replaces the one picked first.
+  const toggle = (key: TermMetric) => setMetrics(current => !current.includes(key) ? [...current, key].slice(-MAX_METRICS) : current.length > 1 ? current.filter(item => item !== key) : current);
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   const totals = termTotals(row, days);
@@ -183,8 +185,8 @@ function TermHistoryDialog({ scope, row, days, grain, history, onDays, onGrain, 
         <div><h3>{row.name}</h3><p>{row.detail ? `${row.detail} · ` : ""}{shortDate(history.slices.at(days / -30)!.startDate)} – {shortDate(history.slices.at(-1)!.endDate)}</p></div>
         <div className={s.controls}><GrainButtons grain={grain} onChange={onGrain} /><RangeButtons days={days} onChange={onDays} /></div>
       </header>
-      <p className={s.compareHint}>Click metrics to add or remove them from the chart.{metrics.length > 1 ? " Each line has its own scale: compare the shape, and point at a date for exact numbers." : ""}</p>
-      <div className={s.tiles} role="group" aria-label="Metrics to compare">{METRICS.map(({ key, label, color }) => <button key={key} type="button" aria-pressed={metrics.includes(key)} disabled={key === "impressions" && totals.impressions == null} title={key === "impressions" && totals.impressions == null ? "Scale Insights does not report impressions for product and auto targets" : undefined} style={metrics.includes(key) ? { borderColor: color, boxShadow: `inset 0 3px 0 ${color}` } : undefined} onClick={() => toggle(key)}><span><i style={{ background: color }} />{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
+      <p className={s.compareHint}>Pick up to {MAX_METRICS} metrics; a fourth replaces the first one you picked.{metrics.length > 1 ? " Each metric has its own scale: compare the shape, and point at a date for exact numbers." : ""}</p>
+      <div className={s.tiles} role="group" aria-label="Metrics to compare">{METRICS.map(({ key, label, color }) => <button key={key} type="button" aria-pressed={metrics.includes(key)} disabled={key === "impressions" && totals.impressions == null} title={key === "impressions" && totals.impressions == null ? "Scale Insights does not report impressions for product and auto targets" : undefined} onClick={() => toggle(key)}><span><i style={{ background: color }} />{label}</span><strong>{format(key, totals[key], history.currency)}</strong></button>)}</div>
       <HistoryChart scope={scope} row={row} metrics={metrics} days={days} grain={grain} />
     </div>
   </div>;
