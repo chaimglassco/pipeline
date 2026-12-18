@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, parseWeeklyImportHistory, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, parseWeeklyImportHistory, sbAdsByAsin, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
 import type { AuditAd } from "./ppc-audit";
 
 const ads = { name: "ProductStats.csv", text: `Type,ASIN,Title,SKU,ShortName,Impressions,Clicks,Orders,Units,Sales,Conversion %,Spent,Cost Per Click,Clickthrough Rate %,ACOS %,ROAS
@@ -66,4 +66,28 @@ describe("bulk file as the PPC report", () => {
 it("settles a week's ad sales 8 days after it ends: 7 for Amazon's click window, 1 for reporting delay", () => {
   // Week of Wed Dec 2 to Tue Dec 8: a Dec 8 click can still earn a sale through Dec 15.
   expect(adSalesSettledOn("2026-12-02")).toBe("2026-12-16");
+});
+
+describe("Sponsored Brands split per product", () => {
+  const header = ["Product", "Entity", "Campaign ID", "Ad ID", "Campaign Name", "Creative ASINs", "Impressions", "Clicks", "Spend", "Sales", "Orders", "Units"];
+  const sbRow = (entity: string, id: string, asins = "", spend = "") => ["Sponsored Brands", entity, id, "", `C${id}`, asins, spend && "1000", spend && "40", spend, spend && "90", spend && "3", spend && "3"];
+  const bulk = [{ name: "SB Multi Ad Group Campaigns", rows: [header, sbRow("Campaign", "1", "", "10"), sbRow("Ad", "1", "B000000001,B000000002"), sbRow("Campaign", "2", "", "6"), sbRow("Ad", "2", "B000000001, B000000003"), sbRow("Campaign", "3", "", "2")] },
+    // A migrated campaign repeated in the older sheet counts once.
+    { name: "Sponsored Brands Campaigns", rows: [header.filter(column => column !== "Ad ID"), ["Sponsored Brands", "Campaign", "1", "C1", "B000000009", "1000", "40", "10", "90", "3", "3"]] }];
+  const report = [["Date", "Campaign Name", "Purchased ASIN", "14 Day New-to-brand Sales", "14 Day Total Sales", "14 Day Total Orders (#)", "14 Day Total Units (#)"],
+    ["Dec 09, 2026", "C1", "B000000001", "60", "60.00", "2", "2"], ["Dec 10, 2026", "C1", "B000000002", "0", "20", "1", "1"], ["Dec 10, 2026", "C1", "B000000004", "0", "20", "1", "1"]];
+
+  it("credits sales as Amazon did and shares spend by sales, evenly when a campaign had none", () => {
+    expect(isSbPurchasedProductReport(report)).toBe(true);
+    const { lines, notes } = sbAdsByAsin(bulk, report, "sb.xlsx");
+    expect(Object.fromEntries(lines.map(line => [line.split(",")[1], line.split(",").slice(2).map(Number)]))).toEqual({
+      // impressions, clicks, orders, units, sales, spend
+      B000000001: [600 + 500, 24 + 20, 2, 2, 60, 6 + 3], B000000002: [200, 8, 1, 1, 20, 2], B000000004: [200, 8, 1, 1, 20, 2], B000000003: [500, 20, 0, 0, 0, 3],
+    });
+    expect(notes.join(" ")).toContain("$2.00 of SB spend is left out");
+  });
+
+  it("refuses a report that is not a Purchased product report", () => {
+    expect(() => sbAdsByAsin(bulk, [["Campaign Name", "Spend"]], "x.csv")).toThrow("not a Sponsored Brands Purchased product report");
+  });
 });

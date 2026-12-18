@@ -14,6 +14,7 @@ const norm = (text: string) => text.replace(/^﻿/, "").toLowerCase().replace(/[
 const SLOTS = [
   { key: "ppc", title: "PPC Report", hint: "Amazon bulk file (.xlsx), or Scale Insights Products export (ProductStats.csv).", columns: ["asin", "spent", "sales"], accept: ".csv,text/csv,.xlsx", pick: "Choose file" },
   { key: "business", title: "Business Report", hint: "Amazon Business Report by Child ASIN.", columns: ["childasin", "orderedproductsales"], accept: ".csv,text/csv", pick: "Choose CSV" },
+  { key: "sb", title: "SB Report", hint: "Optional. Amazon Sponsored Brands Purchased product report, with the bulk file, to add SB spend and sales per product.", columns: [], accept: ".csv,text/csv,.xlsx", pick: "Choose file" },
 ] as const;
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -23,11 +24,12 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
   /** Week starts the files can be applied to, newest first. */
   weekOptions: string[];
   history: WeeklyImportHistoryEntry[];
-  onImport: (files: File[], weekStart: string, progress: (step: WeeklyImportProgress) => void) => Promise<WeeklyImportOutcome>;
+  onImport: (files: File[], weekStart: string, progress: (step: WeeklyImportProgress) => void, sbReport?: File | null) => Promise<WeeklyImportOutcome>;
   onClose: () => void;
 }) {
   const [ppcFile, setPpcFile] = useState<File | null>(null);
   const [businessFile, setBusinessFile] = useState<File | null>(null);
+  const [sbFile, setSbFile] = useState<File | null>(null);
   const files = [ppcFile, businessFile].filter((file): file is File => !!file);
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [importedWeek, setImportedWeek] = useState(initialWeekStart);
@@ -42,10 +44,10 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
   const run = async () => {
     setError(""); setOutcome(null); setProgress({ percent: 0, label: "Starting…" });
     try {
-      const result = await onImport(files, weekStart, setProgress);
+      const result = await onImport(files, weekStart, setProgress, sbFile);
       setImportedWeek(weekStart);
       setOutcome(result);
-      setPpcFile(null); setBusinessFile(null);
+      setPpcFile(null); setBusinessFile(null); setSbFile(null);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : "The files could not be imported.");
     }
@@ -69,8 +71,8 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
       {previousImport ? <p className={w.notice} role="note">Already imported {when(previousImport.importedAt)} by {previousImport.by} ({previousImport.files.join(" + ")}). Importing again replaces those numbers; it does not add to them.</p> : null}
       <div className={w.slots}>
         {SLOTS.map(slot => {
-          const file = slot.key === "ppc" ? ppcFile : businessFile;
-          const setFile = slot.key === "ppc" ? setPpcFile : setBusinessFile;
+          const file = { ppc: ppcFile, business: businessFile, sb: sbFile }[slot.key];
+          const setFile = { ppc: setPpcFile, business: setBusinessFile, sb: setSbFile }[slot.key];
           return <section key={slot.key} className={w.slot} aria-label={slot.title}>
             <h3>{slot.title}</h3>
             <small>{slot.hint}</small>
@@ -81,9 +83,9 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
                 setOutcome(null); setError(""); setProgress(null);
                 if (!chosen) return;
                 // A bulk workbook is too large to check here; it is validated when Import runs.
-                if (slot.key === "ppc" && /\.xlsx$/i.test(chosen.name)) { setFile(chosen); return; }
+                if (slot.key === "sb" || slot.key === "ppc" && /\.xlsx$/i.test(chosen.name)) { setFile(chosen); return; }
                 const header = norm((await chosen.text()).split(/\r?\n/, 1)[0] ?? "");
-                if (!slot.columns.every(column => header.includes(column))) { setError(`${chosen.name} is not a ${slot.title} export. ${slot.hint}`); return; }
+                if (!(slot.columns as readonly string[]).every(column => header.includes(column))) { setError(`${chosen.name} is not a ${slot.title} export. ${slot.hint}`); return; }
                 setFile(chosen);
               }} /></label>
             {file ? <button type="button" className={w.clear} disabled={busy} onClick={() => setFile(null)} aria-label={`Remove ${slot.title} file`}>Remove</button> : null}

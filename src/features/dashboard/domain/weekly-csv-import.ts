@@ -1,5 +1,5 @@
 import type { ScaleInsightsWeeklyPerformance } from "../data/scale-insights-performance";
-import { parseAuditCsv, type AuditAd } from "./ppc-audit";
+import { parseAuditCsv, type AuditAd, type AuditSheet } from "./ppc-audit";
 import { addDaysIso } from "./ppc-dashboard-state";
 import { PPC_PERFORMANCE_METRICS_REVISION, parsePerformanceSnapshot } from "./ppc-performance-cache";
 
@@ -127,9 +127,100 @@ export function bulkAdsToProductStatsCsv(ads: AuditAd[]) {
     .map(ad => [ad.type.replace(/[",\r\n]/g, " "), ad.asin, ad.impressions, ad.clicks, ad.orders, ad.units ?? 0, ad.sales, ad.spend].join(","))].join("\n");
 }
 
+type SbMetrics = { spend: number; sales: number; orders: number; units: number; clicks: number; impressions: number };
+const cents = (value: number) => Math.round(value * 100) / 100;
+/** The ASIN column of an SB "Purchased product" report (the newer "Converted product" template names it differently). */
+const purchasedAsinColumn = (columns: string[]) => columns.find(column => /^(purchased|converted)(product)?(asin|id)?$/.test(column) || /(purchased|converted).*asin|asin.*(purchased|converted)/.test(column)) ?? "";
+/** True when a sheet's header is an SB Purchased / Converted product report. */
+export const isSbPurchasedProductReport = (rows: string[][]) => !!purchasedAsinColumn((rows[0] ?? []).map(norm));
+
+/**
+ * Sponsored Brands numbers per ASIN, as Products-export CSV lines, from a bulk file's SB sheets and an SB Purchased product report
+ * for the same week (ported from Sandbox). Sales, orders and units are what Amazon attributed to each ASIN in each campaign; the
+ * campaign's spend, clicks and impressions are split by that ASIN's share of the campaign's sales. A campaign without sales in the
+ * report (the report only lists purchases) is split evenly across the ASINs its ads feature, so no spend is counted twice.
+ */
+export function sbAdsByAsin(sheets: AuditSheet[], reportRows: string[][], name: string) {
+  const [reportHeader = [], ...body] = reportRows;
+  const columns = reportHeader.map(norm);
+  // Totals only: the halo and new-to-brand columns are parts of them.
+  const pick = (pattern: RegExp) => columns.find(column => pattern.test(column) && !/newtobrand|ntb|halo/.test(column)) ?? "";
+  const asinColumn = purchasedAsinColumn(columns), salesColumn = pick(/sales/), ordersColumn = pick(/orders|purchases/), unitsColumn = pick(/units/);
+  if (!asinColumn || !salesColumn) throw new Error(`${name} is not a Sponsored Brands Purchased product report. It needs a Purchased (or Converted) product ASIN column and a Sales column.`);
+  // The Converted product template covers every ad product; only Sponsored Brands rows count.
+  const adProductColumn = columns.find(column => ["adproduct", "adtype", "programtype", "campaigntype"].includes(column)) ?? "";
+  const campaignColumn = columns.includes("campaignid") ? "campaignid" : columns.includes("campaignname") ? "campaignname" : "";
+  // Campaign IDs can be exported as ="123" so Excel keeps every digit.
+  const campaignKey = (value: string) => campaignColumn === "campaignid" ? value.replace(/\D/g, "") : norm(value);
+  const attributed = new Map<string, Map<string, { sales: number; orders: number; units: number }>>();
+  body.forEach((row, index) => {
+    const at = (column: string) => (row[columns.indexOf(column)] ?? "").trim();
+    const asin = at(asinColumn).toUpperCase();
+    if (!/^[A-Z0-9]{10}$/.test(asin) || (adProductColumn && !/brand/i.test(at(adProductColumn)))) return;
+    const get = reader(columns, row, name, index + 2);
+    const key = campaignColumn ? campaignKey(at(campaignColumn)) : "*";
+    const perAsin = attributed.get(key) ?? new Map();
+    const sum = perAsin.get(asin) ?? { sales: 0, orders: 0, units: 0 };
+    perAsin.set(asin, { sales: cents(sum.sales + get(salesColumn)), orders: sum.orders + get(ordersColumn, true), units: sum.units + get(unitsColumn, true) });
+    attributed.set(key, perAsin);
+  });
+
+  // SB campaigns of the bulk file with their numbers and featured ASINs. Sheets are recognised by contents, not names.
+  // Amazon repeats migrated campaigns in the older sheet; the multi-ad-group sheet is read first, so each campaign counts once.
+  const kindOf = ({ rows: [header = [], first = []] }: AuditSheet) => {
+    const cols = header.map(norm);
+    return cols.includes("entity") && cols.includes("spend") && norm(first[cols.indexOf("product")] ?? "") === "sponsoredbrands" ? cols.includes("adid") ? 0 : 1 : -1;
+  };
+  const campaigns = new Map<string, { name: string; metrics: SbMetrics | null; asins: Set<string> }>();
+  for (const kind of [0, 1]) {
+    const seenBefore = new Set(campaigns.keys());
+    for (const sheet of sheets.filter(found => kindOf(found) === kind)) {
+      const [header = [], ...rows] = sheet.rows, cols = header.map(norm);
+      rows.forEach((row, index) => {
+        const text = (column: string) => (row[cols.indexOf(column)] ?? "").trim();
+        const id = text("campaignid");
+        if (!id || seenBefore.has(id)) return;
+        const campaign = campaigns.get(id) ?? { name: "", metrics: null, asins: new Set<string>() };
+        if (norm(text("entity")) === "campaign") {
+          const get = reader(cols, row, sheet.name, index + 2);
+          campaign.name = text("campaignname");
+          campaign.metrics = { spend: get("spend"), sales: get("sales"), orders: get("orders", true), units: get("units", true), clicks: get("clicks", true), impressions: get("impressions", true) };
+        }
+        for (const asin of `${text("creativeasins")},${text("landingpageasins")}`.toUpperCase().split(/[\s,]+/)) if (/^[A-Z0-9]{10}$/.test(asin)) campaign.asins.add(asin);
+        campaigns.set(id, campaign);
+      });
+    }
+  }
+  const sb = [...campaigns].flatMap(([id, { name: campaignName, metrics, asins }]) => metrics ? [{ key: campaignColumn === "campaignid" ? id : norm(campaignName), metrics, asins: [...asins] }] : []);
+  // A report without campaigns is matched against all SB campaigns together.
+  const groups = campaignColumn ? sb : [{ key: "*", asins: [...new Set(sb.flatMap(campaign => campaign.asins))], metrics: sb.reduce((total, { metrics }) => {
+    for (const key of Object.keys(total) as (keyof SbMetrics)[]) total[key] += metrics[key];
+    return total;
+  }, { spend: 0, sales: 0, orders: 0, units: 0, clicks: 0, impressions: 0 }) }];
+
+  const byAsin = new Map<string, SbMetrics>();
+  let unassigned = 0;
+  for (const { key, metrics, asins } of groups) {
+    const perAsin = attributed.get(key) ?? new Map();
+    const totalSales = [...perAsin.values()].reduce((total, value) => total + value.sales, 0);
+    const share = (asin: string) => totalSales > 0 ? (perAsin.get(asin)?.sales ?? 0) / totalSales : asins.includes(asin) ? 1 / asins.length : 0;
+    const shared = new Set([...asins, ...perAsin.keys()]);
+    if (!shared.size) { unassigned = cents(unassigned + metrics.spend); continue; }
+    for (const asin of shared) {
+      const value = perAsin.get(asin), part = share(asin), sum = byAsin.get(asin) ?? { spend: 0, sales: 0, orders: 0, units: 0, clicks: 0, impressions: 0 };
+      byAsin.set(asin, { spend: cents(sum.spend + metrics.spend * part), sales: cents(sum.sales + (value?.sales ?? 0)), orders: sum.orders + (value?.orders ?? 0), units: sum.units + (value?.units ?? 0), clicks: sum.clicks + Math.round(metrics.clicks * part), impressions: sum.impressions + Math.round(metrics.impressions * part) });
+    }
+  }
+  const lines = [...byAsin].map(([asin, m]) => ["Sponsored Brands", asin, m.impressions, m.clicks, m.orders, m.units, m.sales, m.spend].join(","));
+  const notes = [`Sponsored Brands split per product from ${name}: sales, orders and units as Amazon credited them; spend, clicks and impressions shared by sales.`];
+  if (!sb.length) notes.push("The bulk file has no Sponsored Brands campaigns with numbers.");
+  if (unassigned) notes.push(`$${unassigned.toFixed(2)} of SB spend is left out: its campaigns name no product and had no sales.`);
+  return { lines, notes };
+}
+
 /**
  * First day a week's ad sales stop changing. Amazon credits a Sponsored Products sale to the day of the click for up to 7 days after it,
  * so the last day of the week keeps collecting sales for a week; one more day covers Amazon's reporting delay.
  * An export made before this day understates the week's ad sales and orders.
  */
-export const adSalesSettledOn = (weekStart: string) => addDaysIso(weekStart, 6 + 7 + 1);
+export const adSalesSettledOn = (weekStart: string, attributionDays = 7) => addDaysIso(weekStart, 6 + attributionDays + 1);
