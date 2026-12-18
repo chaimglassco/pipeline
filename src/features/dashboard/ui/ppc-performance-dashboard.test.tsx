@@ -1107,6 +1107,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
 
     vi.mocked(fetch).mockImplementation(async input => historyFor(input, [{ id: "+window+putty", detail: "broad", campaign: "K", campaignUrl: "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", spend: 3, sales: 9 }, { id: "loose-match", detail: "auto · T", spend: 2, sales: 9 }, { id: "B00HCMGOQS", detail: "product · T", spend: 1, sales: 9 }]));
     fireEvent.click(screen.getByRole("button", { name: "Targets" }));
+    expect(await screen.findByRole("button", { name: "Copy target +window+putty" })).toBeVisible();
     const targets = screen.getByRole("dialog", { name: "Targets" });
     expect(await within(targets).findAllByRole("rowheader")).toHaveLength(3);
     expect(within(targets).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.amazon.com/s?k=window+putty", "https://advertising.amazon.com/cm/sp/campaigns/1/ad-groups", "https://www.amazon.com/dp/B00HCMGOQS"]);

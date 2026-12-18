@@ -8,7 +8,7 @@ import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { MAX_DASHBOARD_PRODUCT_IMAGE_BYTES, type DashboardTag, type ManagedDashboardProduct } from "../domain/ppc-dashboard-catalog";
 import styles from "./product-portfolio-panel.module.css";
 
-export function CopyIdentifierButton({ value, kind }: { value: string; kind: "ASIN" | "SKU" }) {
+export function CopyIdentifierButton({ value, kind, className = styles.copyAsinButton }: { value: string; kind: string; className?: string }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const resetTimer = useRef<number | null>(null);
   useEffect(() => () => { if (resetTimer.current != null) window.clearTimeout(resetTimer.current); }, []);
@@ -23,7 +23,7 @@ export function CopyIdentifierButton({ value, kind }: { value: string; kind: "AS
     resetTimer.current = window.setTimeout(() => setCopyState("idle"), 1_500);
   };
   const label = copyState === "copied" ? `Copied ${kind} ${value}` : copyState === "error" ? `Copy ${kind} ${value} failed` : `Copy ${kind} ${value}`;
-  return <button type="button" className={styles.copyAsinButton} aria-label={label} title={copyState === "copied" ? "Copied" : copyState === "error" ? "Copy failed" : `Copy ${kind}`} onClick={copyIdentifier}>
+  return <button type="button" className={className} aria-label={label} title={copyState === "copied" ? "Copied" : copyState === "error" ? "Copy failed" : `Copy ${kind}`} onClick={copyIdentifier}>
     {copyState === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
   </button>;
 }
