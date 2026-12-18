@@ -57,6 +57,15 @@ describe("PerformanceOverviewDashboard", () => {
     await waitFor(() => expect(within(yesterday).getByText("$1,000")).toBeVisible());
     expect(within(yesterday).getByText("20%")).toBeVisible();
     expect(within(yesterday).getByText("10%")).toBeVisible();
+    const weekly = screen.getByRole("region", { name: "Weekly Performance" });
+    expect(weekly.compareDocumentPosition(yesterday) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const weeks = within(weekly).getAllByRole("button");
+    expect(weeks.map(week => week.getAttribute("aria-label"))).toEqual([
+      "Jul 29 — Jul 29 (1 day): Total Sales $400, PPC Sales $200, Spend $40, ACOS 20%, TACOS 10%",
+      "Aug 27 — Aug 27 (1 day): Total Sales $600, PPC Sales $300, Spend $60, ACOS 20%, TACOS 10%",
+    ]);
+    fireEvent.mouseEnter(weeks[1]);
+    expect(within(weekly).getByText("TACOS").closest("dl")).toHaveTextContent("Spend$60.00");
     const chart = screen.getByRole("region", { name: "Daily Performance Quick Stats" });
     const chartGraphic = within(chart).getByRole("img", { name: /Daily performance trends/ });
     expect(chartGraphic).toBeVisible();

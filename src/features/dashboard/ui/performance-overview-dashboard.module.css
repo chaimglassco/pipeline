@@ -127,6 +127,20 @@
 .chartTooltip dt { color: #5d5e66; font: 600 9px var(--font-workspace-mono), Consolas, monospace; text-transform: uppercase; }
 .chartTooltip dd { margin: 0; font: 700 10px var(--font-workspace-mono), Consolas, monospace; }
 .chartTooltip .chartTooltipActive { background: #f0edf2; }
+.weeklyCanvas { padding: 12px 16px 14px; }
+.weeklyLegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; padding: 0; list-style: none; color: #5d5e66; font: 600 9px var(--font-workspace-mono), Consolas, monospace; letter-spacing: .07em; text-transform: uppercase; }
+.weeklyLegend li { display: flex; align-items: center; gap: 6px; }
+.weeklyLegend i { width: 9px; height: 9px; border-radius: 2px; }
+.weeklyPlot { position: relative; display: flex; gap: 8px; height: clamp(200px, 19vw, 270px); padding-top: 18px; border-bottom: 1px solid #c8c5ca; background: linear-gradient(#e4e1e6 1px, transparent 1px) 0 18px / 100% calc((100% - 18px) / 3); }
+.weeklyPeak { position: absolute; top: 0; left: 0; color: #5d5e66; font: 600 10px var(--font-workspace-mono), Consolas, monospace; }
+.weeklyGroup { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 4px 4px 0 0; background: transparent; cursor: crosshair; font: inherit; }
+.weeklyGroup[data-active] { background: #f6f2f7; }
+.weeklyGroup:focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+.weeklyBars { display: flex; flex: 1; align-items: flex-end; justify-content: center; gap: 2px; padding: 0 10%; }
+.weeklyBars i { flex: 1; max-width: 34px; min-height: 1px; border-radius: 4px 4px 0 0; }
+.weeklyGroup > small { position: absolute; top: 100%; right: 0; left: 0; padding-top: 6px; overflow: hidden; color: #5d5e66; font: 600 10px var(--font-workspace-mono), Consolas, monospace; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.weeklyCanvas:has(.weeklyGroup) { padding-bottom: 34px; }
+.weeklyGroup .chartTooltip { --tooltip-y: calc(-100% - 6px); text-align: left; }
 .chartEmpty { display: grid; min-height: 220px; place-items: center; align-content: center; gap: 6px; padding: 24px; color: #5d5e66; text-align: center; }
 .chartEmpty svg { width: 23px; }
 .chartEmpty strong { color: #111827; font: 600 12px var(--font-workspace-mono), Consolas, monospace; }

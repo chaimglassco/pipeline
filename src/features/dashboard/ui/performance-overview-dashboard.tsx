@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronDown, Database, PackageSearch, RefreshCw, Search, X } from "lucide-react";
 import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
 import { withPpcBasePath } from "@/lib/glassco-apps";
-import { addDaysIso, currency, getIsoWeekNumber, reportKey, type WeeklyPpcReport } from "../domain/ppc-dashboard-state";
+import { addDaysIso, currency, getIsoWeekNumber, reportKey, startOfWeekIso, type WeeklyPpcReport } from "../domain/ppc-dashboard-state";
 import type { ManagedDashboardProduct } from "../domain/ppc-dashboard-catalog";
 import { parsePerformanceOverviewData, type PerformanceOverviewDailyPoint, type PerformanceOverviewData, type PerformanceOverviewMetrics, type PerformanceOverviewRow, type PerformanceOverviewSection, type PerformanceOverviewSectionKey } from "../domain/performance-overview";
 import styles from "./performance-overview-dashboard.module.css";
@@ -166,6 +166,45 @@ function DailyPerformanceChart({ rows, summary, currencyCode, loading }: { rows:
   </section>;
 }
 
+// Total Sales is the gray backdrop; PPC Sales and Spend keep the daily chart's colors (checked for color-blind separation).
+const WEEKLY_BARS = [
+  { key: "totalSales", label: "Total Sales", color: "#4b5563" },
+  { key: "ppcSales", label: "PPC Sales", color: "#059669" },
+  { key: "spend", label: "Spend", color: "#dc2626" },
+] as const;
+
+/** The selected range's daily numbers added up per Wednesday-to-Tuesday reporting week, as grouped bars on one dollar scale. */
+function WeeklyPerformanceChart({ rows, currencyCode, loading }: { rows: PerformanceOverviewDailyPoint[]; currencyCode: string; loading: boolean }) {
+  const [active, setActive] = useState<number | null>(null);
+  const weeks = [...rows.reduce((map, row) => {
+    const start = startOfWeekIso(row.date), week = map.get(start) ?? { start, first: row.date, last: row.date, days: 0, totalSales: 0, ppcSales: 0, spend: 0 };
+    map.set(start, { ...week, last: row.date, days: week.days + 1, totalSales: week.totalSales + row.totalSales, ppcSales: week.ppcSales + row.ppcSales, spend: week.spend + row.spend });
+    return map;
+  }, new Map<string, { start: string; first: string; last: string; days: number; totalSales: number; ppcSales: number; spend: number }>()).values()];
+  const peak = Math.max(...weeks.flatMap(week => WEEKLY_BARS.map(bar => week[bar.key])), 0) || 1;
+  const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: currencyCode, maximumFractionDigits: 0 }).format(value);
+  const label = (week: typeof weeks[number]) => `${displayRange(week.first, week.last)}${week.days < 7 ? ` (${week.days} day${week.days === 1 ? "" : "s"})` : ""}`;
+  return <section className={styles.dailyChart} aria-labelledby="weekly-performance-heading">
+    <header><div><small>Selected Range by Week</small><h2 id="weekly-performance-heading">Weekly Performance</h2><p>Total Sales, PPC Sales and Spend per reporting week (Wednesday to Tuesday). Point at a week for ACOS and TACOS.</p></div><strong>{weeks.length} week{weeks.length === 1 ? "" : "s"}</strong></header>
+    {weeks.length ? <div className={styles.weeklyCanvas}>
+      <ul className={styles.weeklyLegend}>{WEEKLY_BARS.map(bar => <li key={bar.key}><i aria-hidden="true" style={{ background: bar.color }} />{bar.label}</li>)}</ul>
+      <div className={styles.weeklyPlot} onMouseLeave={() => setActive(null)}>
+        <span className={styles.weeklyPeak}>{money(peak)}</span>
+        {weeks.map((week, index) => <button key={week.start} type="button" className={styles.weeklyGroup} data-active={active === index || undefined} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)}
+          aria-label={`${label(week)}: ${WEEKLY_BARS.map(bar => `${bar.label} ${money(week[bar.key])}`).join(", ")}, ACOS ${displayPercent(percentage(week.spend, week.ppcSales))}, TACOS ${displayPercent(percentage(week.spend, week.totalSales))}`}>
+          <span className={styles.weeklyBars} aria-hidden="true">{WEEKLY_BARS.map(bar => <i key={bar.key} style={{ height: `${week[bar.key] / peak * 100}%`, background: bar.color }} />)}</span>
+          <small aria-hidden="true">{label(week)}</small>
+          {active === index ? <span className={`${styles.chartTooltip} ${index === 0 ? styles.chartTooltipLeft : index === weeks.length - 1 ? styles.chartTooltipRight : ""}`} style={{ left: index === 0 ? 0 : index === weeks.length - 1 ? "100%" : "50%", top: 0 }} aria-hidden="true">
+            <strong>{label(week)}</strong>
+            <dl>{WEEKLY_BARS.map(bar => <div key={bar.key}><dt>{bar.label}</dt><dd>{formatDailyMetric(week[bar.key], "spend", currencyCode)}</dd></div>)}
+              <div><dt>ACOS</dt><dd>{displayPercent(percentage(week.spend, week.ppcSales))}</dd></div><div><dt>TACOS</dt><dd>{displayPercent(percentage(week.spend, week.totalSales))}</dd></div></dl>
+          </span> : null}
+        </button>)}
+      </div>
+    </div> : <div className={styles.chartEmpty} role="status"><Database aria-hidden="true" /><strong>{loading ? "Loading weekly performance" : "No weekly performance in this period"}</strong><span>{loading ? "Retrieving completed daily values from Scale Insights." : "Choose a completed date range with Scale Insights sales data."}</span></div>}
+  </section>;
+}
+
 function metricPair(first: string, second: string) { return <><strong>{first}</strong><small>{second}</small></> }
 type CampaignSortKey = "clicks" | "spend" | "sales" | "orders" | "acos" | "roas" | "cpc" | "ctr" | "conversionRate" | "dailyBudget";
 const CAMPAIGN_SORT_COLUMNS: Partial<Record<string, CampaignSortKey>> = { Spend: "spend", Sales: "sales", Orders: "orders", ACOS: "acos", ROAS: "roas", CPC: "cpc", CTR: "ctr", CVR: "conversionRate", "Daily Budget": "dailyBudget" };
@@ -281,6 +320,7 @@ export function PerformanceOverviewDashboard({ products, reports, currentWeekSta
         <small className={styles.scopeStatus} aria-live="polite">{dateError || `${scopeLabel} · ${periodLabel}`}</small>
       </div></header>
       {!asinKey || overviewState.status === "error" || overviewState.status === "loading" ? <div className={overviewState.status === "error" ? styles.dataError : styles.dataNotice} role="status"><span>{asinKey ? overviewState.message : "No valid ASIN matches the current filter."}</span>{overviewState.authorizationUrl ? <a href={overviewState.authorizationUrl}>Connect Scale Insights</a> : null}</div> : null}
+      <WeeklyPerformanceChart rows={live?.dailyPerformance ?? []} currencyCode={live?.currency || "USD"} loading={overviewState.status === "loading"} />
       <section className={styles.temporalSection} aria-labelledby="temporal-ledger-heading">
         <div className={styles.sectionKicker}><span id="temporal-ledger-heading"><i aria-hidden="true" />Temporal Ledger Matrix // Continuous Historical Benchmarks</span><small>Currency: {live?.currency || "USD"} ($)</small></div>
         <div className={styles.temporalGrid}>
