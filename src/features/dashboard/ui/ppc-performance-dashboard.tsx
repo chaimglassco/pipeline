@@ -1020,7 +1020,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           </section>
 
           {planningPopup === "untargeted" ? <div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label="Untargeted Sales Opportunities" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" autoFocus className={ws.planningPopupClose} aria-label="Close Untargeted Sales Opportunities" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
-            <UntargetedSalesOpportunities asin={selectedAsin} weekStart={activeWeekStart} onImport={() => { setPlanningPopup(""); openImport(); }} />
+            <UntargetedSalesOpportunities asin={selectedAsin} weekStart={activeWeekStart} sku={selectedProduct?.sku} productName={selectedProduct?.name} onImport={() => { setPlanningPopup(""); openImport(); }} />
           </div></div> : null}
           {planningPopup === "str" || planningPopup === "targets" || planningPopup === "campaigns" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
 

@@ -14,6 +14,12 @@ function save(values: Record<string, unknown> = {}) {
   } } }));
 }
 
+const downloadBulk = vi.hoisted(() => vi.fn<(sheet: string, header: string[], rows: string[][]) => Promise<void>>());
+vi.mock("@/features/campaign-builder/bulk-download", async original => ({ ...await original<object>(), downloadBulk }));
+// jsdom has no pop-up dialogs.
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+
 describe("UntargetedSalesOpportunities", () => {
   afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -51,10 +57,7 @@ describe("UntargetedSalesOpportunities", () => {
     fireEvent.click(within(table).getByRole("checkbox", { name: "Select search term search term 1" }));
     fireEvent.click(within(table).getByRole("checkbox", { name: "Select search term search term 3" }));
     expect(within(region).getByRole("status", { name: "2 search terms selected" })).toBeVisible();
-    expect(within(region).getByRole("link", { name: "Create bulk campaigns for 2 selected search terms" })).toHaveAttribute(
-      "href",
-      "https://portal.scaleinsights.com/MassCampaigns/KeywordCampaigns/Customize?asin=B012345678&keyword=search+term+1%0Asearch+term+3",
-    );
+    expect(within(region).getByRole("button", { name: "Create bulk campaigns for 2 selected search terms" })).toBeEnabled();
     fireEvent.click(within(table).getByRole("checkbox", { name: "Select all visible search terms" }));
     expect(within(region).getByRole("status", { name: "9 search terms selected" })).toBeVisible();
     expect(within(table).getByRole("checkbox", { name: "Select all visible search terms" })).toBeChecked();
@@ -94,6 +97,44 @@ describe("UntargetedSalesOpportunities", () => {
     expect(within(table).getByRole("link", { name: "B0ABCDEF12" })).toHaveAttribute("href", "https://www.amazon.com/dp/B0ABCDEF12");
     expect(within(table).queryByRole("link", { name: /Create .* campaign in Scale Insights for B0ABCDEF12/ })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("makes an Amazon bulk file from the ticked terms, with the product filled in", async () => {
+    downloadBulk.mockReset().mockResolvedValue();
+    save();
+    window.localStorage.setItem("glassco.sbAssets.v1", JSON.stringify({ skus: [["CAME-18", "B012345678"]], campaigns: ["SP | Lead Came | CAME-18 | search term 1 | Exact"] }));
+    const closeReport = vi.fn();
+    window.addEventListener("keydown", closeReport);
+    render(<UntargetedSalesOpportunities asin="B012345678" weekStart={WEEK} sku="Sample" productName="Lead Came" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select search term search term 1" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select search term search term 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create bulk campaigns for 2 selected search terms" }));
+    const form = screen.getByRole("dialog", { name: "Create campaigns" });
+    fireEvent.keyDown(form, { key: "Escape" });
+    expect(closeReport).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", closeReport);
+    const next = () => fireEvent.click(within(form).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(form).getByLabelText("Phrase"));
+    fireEvent.change(within(form).getByLabelText("Default bid"), { target: { value: "1.25" } });
+    next();
+    expect(within(form).getByLabelText(/^Product name/)).toHaveValue("Lead Came");
+    expect(within(form).getByLabelText(/^SKUs or ASINs/)).toHaveValue("CAME-18");
+    for (let step = 0; step < 6; step++) next();
+    fireEvent.click(within(form).getByRole("button", { name: "Download bulk file" }));
+    await waitFor(() => expect(downloadBulk).toHaveBeenCalledTimes(1));
+    const [sheet, header, rows] = downloadBulk.mock.calls[0];
+    expect(sheet).toBe("Sponsored Products Campaigns");
+    const read = (entity: string, ...columns: string[]) => rows.filter(row => row[header.indexOf("Entity")] === entity).map(row => columns.map(column => row[header.indexOf(column)]));
+    expect(read("Campaign", "Campaign Name", "Operation", "Daily Budget")).toEqual([
+      // This name was in the last bulk file already.
+      ["SP | Lead Came | CAME-18 | search term 1 | Exact (2)", "Create", "10"], ["SP | Lead Came | CAME-18 | search term 1 | Phrase", "Create", "10"],
+      ["SP | Lead Came | CAME-18 | search term 3 | Exact", "Create", "10"], ["SP | Lead Came | CAME-18 | search term 3 | Phrase", "Create", "10"],
+    ]);
+    expect(read("Product Ad", "SKU")).toEqual(Array(4).fill(["CAME-18"]));
+    expect(read("Keyword", "Keyword Text", "Match Type", "Bid")).toEqual([["search term 1", "exact", "1.25"], ["search term 1", "phrase", "1.25"], ["search term 3", "exact", "1.25"], ["search term 3", "phrase", "1.25"]]);
+    fireEvent.click(within(form).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("status", { name: "2 search terms selected" })).toBeVisible();
   });
 
   it("asks for the week's bulk file when none is saved", () => {

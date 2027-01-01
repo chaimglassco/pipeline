@@ -1,0 +1,51 @@
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tags button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid #bdb7c2;
+  border-radius: 6px;
+  background: white;
+  color: #18131b;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tags button:hover {
+  background: #f1f1ef;
+}
+/* already in the name: dragged to change the order */
+.tags .part {
+  border-color: #1a7f4b;
+  background: #e8f5ee;
+  color: #14633a;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.tags .part:hover {
+  background: #d5ecdf;
+}
+.tags .part[data-dragging] {
+  background: #14633a;
+  color: white;
+  cursor: grabbing;
+}
+.tags button svg {
+  width: 13px;
+  height: 13px;
+}
+.tags button:focus-visible {
+  outline: 2px solid #0759d4;
+  outline-offset: 2px;
+}

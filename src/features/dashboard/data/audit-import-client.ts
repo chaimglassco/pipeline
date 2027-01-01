@@ -1,3 +1,4 @@
+import { saveAssets } from "@/features/campaign-builder/account-assets";
 import type { AuditPortfolio } from "../domain/ppc-audit";
 import type { AuditImportRequest, AuditImportResult } from "./audit-import-job";
 
@@ -12,10 +13,12 @@ export function savedPortfolios(): AuditPortfolio[] {
   } catch { return []; }
 }
 
-/** Reads a report. A bulk file also refreshes the saved portfolio list. */
+/** Reads a report. A bulk file also refreshes the saved portfolio list and the SKU, portfolio and campaign name lists of the campaign form. */
 export async function importAuditReport(request: AuditImportRequest, signal?: AbortSignal, progress?: (message: string) => void): Promise<AuditImportResult> {
   const result = await readReport(request, signal, progress);
   if (result.kind === "ppc" && result.portfolios) try { localStorage.setItem(PORTFOLIOS_KEY, JSON.stringify(result.portfolios)); } catch { /* The report itself still imports. */ }
+  // Only a file with Sponsored Products ads: one without them would empty the lists.
+  if (result.kind === "ppc" && result.assets?.skus.length) saveAssets(result.assets);
   return result;
 }
 

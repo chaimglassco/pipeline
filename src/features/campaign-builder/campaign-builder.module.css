@@ -1,0 +1,1554 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, 94vw);
+  height: fit-content;
+  max-height: 90vh;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: white;
+  color: #37352f;
+  font-size: 12px;
+  box-shadow: 0 16px 48px rgba(15, 15, 15, 0.22);
+}
+/* The stepped form shown in the page instead of as a popup. */
+.dialog.inline {
+  position: static;
+  width: 100%;
+  margin: 0;
+  max-height: none;
+  border: 1px solid #e9e9e7;
+  box-shadow: none;
+  /* clears the site's sticky top bar when a stage switch scrolls back to the form */
+  scroll-margin-top: 64px;
+}
+.dialog::backdrop {
+  background: rgba(15, 15, 15, 0.35);
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 10px 8px 16px;
+  border-bottom: 1px solid #e9e9e7;
+}
+.head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #787774;
+}
+.draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin-left: auto;
+}
+.draft p {
+  line-height: 1.5;
+}
+.body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  background: white;
+}
+.body label,
+.body fieldset {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+}
+.body small {
+  font-size: 11px;
+  font-weight: 400;
+  color: #787774;
+}
+.body input:not([type="checkbox"], [type="radio"]),
+.body select,
+.body textarea {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d5d1d8;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.body textarea {
+  height: auto;
+  min-height: 52px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.body input:focus-visible,
+.body select:focus-visible,
+.body textarea:focus-visible,
+.dialog button:focus-visible {
+  outline: 2px solid #356747;
+  outline-offset: 1px;
+}
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+/* Each section of a stage is a raised box on a tinted form, all of one width in every stage. */
+.cards {
+  background: #f7f6f3;
+}
+.fields {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 670px;
+  margin: 0 auto;
+}
+.fields .card[hidden] {
+  display: none;
+}
+.fields .card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #e9e9e7;
+  border-radius: 10px;
+  background: white;
+}
+.fields :is(.card, .scope) {
+  box-shadow:
+    0 1px 2px rgba(15, 15, 15, 0.05),
+    0 6px 16px rgba(15, 15, 15, 0.07);
+}
+.card p,
+.fields .card > ul {
+  margin: 0;
+}
+.card fieldset {
+  gap: 8px;
+}
+.card legend {
+  margin-bottom: 8px;
+}
+/* The first thing in a box is its title. */
+.fields .card > label:first-child,
+.fields .scope,
+.card > fieldset:first-child > legend {
+  font-weight: 700;
+}
+/* Number boxes side by side, however many there are, filling the line. */
+.across {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  /* Boxes stay in line when one label takes two lines. */
+  align-items: end;
+  gap: 12px;
+}
+/* The default bid is on a line of its own, as wide as each bid under it. */
+.bidBoxes > :nth-child(2) {
+  grid-column-start: 1;
+}
+/* A box alone keeps the width it has beside another one. */
+.across > :only-child,
+.bidBoxes:not(:has(> :nth-child(3))) > * {
+  width: calc(50% - 6px);
+}
+/* Negatives stage: the search terms to block in existing campaigns, one per line with its campaign and match. */
+.negated p {
+  margin: 0;
+  color: #57564f;
+}
+.negatedHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.negatedHead strong,
+.negatedHead small {
+  display: block;
+}
+.body .negatedHead select {
+  width: 190px;
+}
+.negatedScroll {
+  max-height: 380px;
+  overflow: auto;
+  border: 1px solid #e9e9e7;
+  border-radius: 8px;
+}
+.negated table {
+  width: 100%;
+  min-width: 520px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.negated :is(th, td) {
+  overflow: hidden;
+  padding: 5px 10px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.negated thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f7f6f3;
+  color: #787774;
+  font-size: 11px;
+  font-weight: 600;
+}
+.negated tbody tr {
+  border-top: 1px solid #f1f1ef;
+}
+.negated tbody th {
+  font-weight: 600;
+}
+.negated thead th:first-child {
+  width: 30%;
+}
+.negated thead th:nth-child(n + 3) {
+  width: 72px;
+}
+.negated thead th:last-child {
+  width: 34px;
+}
+.negated :is(th, td):last-child {
+  padding-left: 0;
+}
+.negated thead label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  font: inherit;
+}
+.negated .negatedWarn {
+  margin-right: 5px;
+  color: #8a5a00;
+}
+.negatedWarn svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.negated input {
+  accent-color: #356747;
+  vertical-align: middle;
+}
+.dialog .negatedRemove {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #68616d;
+}
+.dialog .negatedRemove:hover {
+  color: #c5221f;
+}
+/* The negatives added for new campaigns: match and level are words here, not tick boxes. */
+.newNegated {
+  display: grid;
+  gap: 8px;
+}
+.newNegated thead th:nth-child(n + 3):not(:last-child) {
+  width: 104px;
+}
+.dialog .newNegated .skuLink {
+  font-weight: 400;
+}
+.newNegated td[colspan] {
+  padding: 8px 10px;
+}
+.newNegated ul {
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  color: #57564f;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Negate keywords and Negate products: tabs of the box that adds negatives. */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dialog .kinds button[aria-pressed="true"] {
+  border-color: #356747;
+  background: #eef5f0;
+  color: #2b553a;
+  font-weight: 600;
+}
+.negateBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+/* At the right, after what it still needs. Red once there is something to negate. */
+.dialog .negateBar button {
+  display: inline-flex;
+  order: 1;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  border-color: #b91c1c;
+  background: #dc2626;
+  color: white;
+  font-weight: 600;
+}
+.dialog .negateBar button:hover {
+  background: #b91c1c;
+}
+.dialog .negateBar button:disabled {
+  border-color: #e9e9e7;
+  background: white;
+  color: #9b9a97;
+  cursor: default;
+}
+.negateBar progress {
+  appearance: none;
+  width: 160px;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #e9e9e7;
+  overflow: hidden;
+}
+.negateBar progress::-webkit-progress-bar {
+  background: #e9e9e7;
+}
+.negateBar progress::-webkit-progress-value {
+  background: #356747;
+}
+.negateBar progress::-moz-progress-bar {
+  background: #356747;
+}
+.negateBar > div {
+  flex-basis: 100%;
+  order: 2;
+}
+.negateBar > div:empty {
+  display: none;
+}
+.negateBar p {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: #2b553a;
+  font-weight: 600;
+}
+.negateBar p + p {
+  margin-top: 4px;
+}
+.negateBar .negatedLeft {
+  color: #8a5a00;
+}
+.negateBar p svg {
+  flex: none;
+  margin-top: 2px;
+}
+/* What is being added must not change until it is done. */
+.fields[aria-busy="true"] {
+  pointer-events: none;
+}
+.negatedIn summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.negatedIn summary::-webkit-details-marker {
+  display: none;
+}
+/* Looks like a button; the whole line opens and closes the list. */
+.collapse {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #0759d4;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #0759d4;
+  font-weight: 600;
+}
+.negatedIn summary:hover .collapse {
+  background: #dbeafe;
+}
+.negatedIn[open] .collapse > :first-child,
+.negatedIn:not([open]) .collapse > :nth-child(2) {
+  display: none;
+}
+.negatedIn[open] .collapse svg {
+  transform: rotate(180deg);
+}
+.negatedIn > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 8px;
+}
+.body .negatedIn select {
+  width: 190px;
+}
+.negatedIn ul {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 6px 0 0;
+  border-top: 1px solid #e9e9e7;
+  padding: 6px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  color: #57564f;
+  overflow-wrap: anywhere;
+}
+.checks[hidden] {
+  display: none;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.checks label,
+.negatedIn label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+.card fieldset:disabled label {
+  color: #9b9a97;
+}
+.preview :is(p, ul) + button {
+  margin-top: 8px;
+}
+.checks input,
+.negatedIn input,
+.body .tick input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #356747;
+}
+.preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f7f6f3;
+  overflow-wrap: anywhere;
+}
+.preview p {
+  margin: 0;
+}
+/* Not an error, so amber: the rest of the campaigns can go on. */
+.leftOut {
+  padding: 10px 12px;
+  border: 1px solid #f0d9a8;
+  border-radius: 6px;
+  background: #fffaf0;
+  color: #6b4a0b;
+  font-size: 12px;
+}
+.leftOut ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.preview ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #57564f;
+  overflow-wrap: anywhere;
+  /* A long list of campaign names scrolls inside the preview. */
+  max-height: 220px;
+  overflow-y: auto;
+}
+/* The check before the download: totals, filters and the campaigns found. */
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.totals > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  text-align: center;
+  padding: 10px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+.totals dt {
+  color: #57564f;
+  font-size: 12px;
+}
+.totals dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.reviewFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: start;
+  gap: 10px 12px;
+}
+/* Last, and in the flow: the form cuts off what hangs out of it. */
+.reviewFilters > .productPicker {
+  gap: 4px;
+  width: 100%;
+}
+/* The size and look of the boxes beside it. */
+.reviewFilters > .productPicker > button {
+  height: 30px;
+  padding: 0 8px;
+  border-color: #d5d1d8;
+  font-weight: 400;
+}
+.reviewFilters > .productPicker > .productList {
+  position: static;
+  width: 100%;
+}
+:is(.preview, .body) .reviewFound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+}
+:is(.preview, .body) .reviewList {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+.reviewList small {
+  display: block;
+}
+/* Each campaign is a button that opens its setup. */
+.dialog .reviewList button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  background: white;
+  text-align: left;
+}
+.dialog .reviewList button:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+/* Inside the list, which would cut off an outline around the button. */
+.dialog .reviewList button:focus-visible {
+  outline-offset: -2px;
+}
+.viewSetup {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: #0759d4;
+  font-weight: 600;
+}
+.reviewProduct {
+  margin-top: 12px;
+}
+.wholeFile {
+  margin-bottom: 6px;
+}
+/* The setup of one campaign: its settings, then a table per ad group and one of its negatives. */
+.setup {
+  font-size: 13px;
+}
+.setup dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.setup dl > div {
+  padding: 6px 8px;
+  text-align: center;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  overflow-wrap: anywhere;
+}
+.setup dt {
+  color: #57564f;
+  font-size: 12px;
+}
+.setup dd {
+  margin: 0;
+  font-weight: 600;
+}
+.setup dd span {
+  display: block;
+}
+.setup h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.setup table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.setup :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid #e9e9e7;
+  text-align: center;
+}
+.setup :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.setup th {
+  color: #57564f;
+  font-size: 12px;
+  font-weight: 600;
+}
+/* Stage buttons of the stepped form: the stage on screen is green. They stand at the left, and above the stage on a phone, which has no room beside it. */
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stageBody {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+@media (min-width: 641px) {
+  .body:has(> .stages) {
+    grid-template-columns: 170px minmax(0, 1fr);
+    column-gap: 20px;
+  }
+  .body:has(> .stages) > :not(.stages) {
+    grid-column: 2;
+  }
+  /* Cards stop growing at the width of .fields: the stages stay beside them, and both are in the middle. */
+  .cards:has(> .stages) {
+    grid-template-columns: 170px minmax(0, 670px);
+    justify-content: center;
+    padding: 20px;
+  }
+  .stages {
+    display: grid;
+    grid-row: 1 / span 2;
+    align-self: start;
+    gap: 4px;
+  }
+  .dialog .stages button {
+    width: 100%;
+    height: auto;
+    min-height: 34px;
+    padding: 6px 12px;
+    text-align: left;
+  }
+  /* A box that can scroll by itself would hold them in place: `clip` still cuts the round corners. */
+  .dialog.inline {
+    overflow: clip;
+  }
+  .inline .body {
+    overflow: visible;
+  }
+  /* In the page they stay in view under the site's top bar (56px) while the form scrolls. */
+  .inline .stages {
+    position: sticky;
+    top: 70px;
+  }
+}
+.dialog .stages button[aria-current] {
+  border-color: #356747;
+  background: #eef5f0;
+  color: #2b553a;
+  font-weight: 600;
+}
+.alert {
+  margin: 0;
+  color: #b42318;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid #e9e9e7;
+}
+.foot button {
+  white-space: nowrap;
+}
+.dialog button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #e9e9e7;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dialog button:disabled {
+  color: #9b9a97;
+  cursor: default;
+}
+.dialog .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+}
+.dialog .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: #356747;
+  color: white;
+  font-weight: 600;
+}
+.dialog .primary:hover {
+  background: #2b553a;
+}
+.dialog .primary:disabled {
+  background: #e9e9e7;
+  color: #9b9a97;
+  cursor: default;
+}
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: 1fr;
+  }
+}
+/* Bid per keyword: the button under the Bid box, and its popup with one bid box per keyword. */
+.ownBids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: -4px;
+}
+/* Green outline: stands out in the form, but stays second to the filled Download button. */
+.dialog button.addKeywords {
+  border-color: #356747;
+  background: #eef5f0;
+  color: #2b553a;
+  font-weight: 600;
+}
+.dialog button.addKeywords:hover {
+  background: #dfece4;
+}
+/* Blue only here, so the way to set something per campaign or keyword is easy to find: the button that opens the popup, and Apply in it. */
+.dialog :is(.ownBids button, .apply) {
+  border-color: #0759d4;
+  background: #0759d4;
+  color: white;
+  font-weight: 600;
+}
+.dialog :is(.ownBids button, .apply):hover {
+  background: #0649ae;
+}
+.dialog :is(.ownBids button, .apply):disabled {
+  border-color: #e9e9e7;
+  background: white;
+  color: #9b9a97;
+  cursor: default;
+}
+.bidsDialog {
+  width: min(520px, 94vw);
+}
+.campaignsDialog {
+  width: min(860px, 94vw);
+}
+.campaignList :is(th, td):not(:first-child) {
+  width: 100px;
+  padding-left: 10px;
+}
+.campaignList td:not(:first-child):has(select) {
+  width: 250px;
+}
+@media (min-width: 641px) {
+  .campaignList.matchList td:not(:first-child):has(select) {
+    width: 410px;
+  }
+}
+/* The boxes do not fit next to a name on a phone: they go under it, each with its label. Of the head only the box that ticks all stays. */
+@media (max-width: 640px) {
+  .campaignList th:not(:first-child) {
+    display: none;
+  }
+  .campaignList tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+    padding: 10px 0;
+    border-top: 1px solid #f1f1ef;
+  }
+  .campaignList tr td:nth-child(n) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .campaignList td:first-child,
+  .matchList td {
+    grid-column: 1 / -1;
+  }
+  .campaignList td[data-label]::before {
+    content: attr(data-label);
+    font-size: 11px;
+    color: #787774;
+  }
+}
+.adjust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.body .adjust select,
+.body .adjust input {
+  width: auto;
+}
+.body .adjust input:not([type="checkbox"]) {
+  width: 76px;
+}
+.body .adjust input.findKeywords {
+  width: 240px;
+}
+.findKeywords ~ .tick {
+  margin-left: 6px;
+}
+.adjust .findNote {
+  flex-basis: 100%;
+}
+.adjust .findNote:empty {
+  display: none;
+}
+/* The Apply row of a popup, in view while its list scrolls under it. */
+.stickyApply {
+  position: sticky;
+  z-index: 2;
+  /* Over the 14px the popup keeps free at its top, or rows show above it. */
+  top: -14px;
+  display: grid;
+  gap: 8px;
+  margin: -8px -16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #e9e9e7;
+  background: white;
+}
+/* A box reached with the keyboard is not left under it. */
+.stickyApply ~ table :is(input, select) {
+  scroll-margin-top: 120px;
+}
+/* What Apply still needs, on a line of its own under the row. */
+.adjust .needs {
+  flex-basis: 100%;
+  color: #b42318;
+}
+/* The list of keywords in the first stage. Ten fit without scrolling. */
+.added {
+  display: grid;
+  gap: 12px;
+  max-height: 540px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #e9e9e7;
+  border-radius: 8px;
+}
+/* Under it: how many to show, which ones these are, and the pages. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.pager .kinds {
+  align-items: center;
+}
+/* The red of Remove in Keyword Trimmer; the only buttons of the keyword list are Remove. */
+.dialog :is(.added button, .remove) {
+  border-color: #b91c1c;
+  background: #dc2626;
+  color: white;
+}
+.dialog :is(.added button, .remove):hover {
+  background: #b91c1c;
+}
+.bidList {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bidList th {
+  padding: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #787774;
+  text-align: left;
+}
+.bidList td {
+  padding: 4px 0;
+  border-top: 1px solid #f1f1ef;
+  overflow-wrap: anywhere;
+}
+.bidList th:last-child,
+.bidList td:last-child {
+  width: 96px;
+}
+/* Numbers stand in the middle, in their box or column, and so do the headings over them. */
+.bidList:has(input[type="number"]) th:not(:first-child, .bidMatch) {
+  text-align: center;
+}
+.body input[type="number"] {
+  /* The browser keeps 15px at the right for its arrows: 15px more at the left, or the number is off center. */
+  padding: 0 2px 0 17px;
+  text-align: center;
+}
+/* A number that follows the setting for all is used too, so it looks like one that is typed. */
+.bidList input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+/* Beside the choice it belongs to, without making that line taller. */
+.body .perCampaign {
+  margin: -6px 0;
+}
+.body .perCampaign input {
+  width: 80px;
+}
+/* The box in front of a name ticks it; a click on the name does too. */
+.body .tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* The boxes of a ticked row: the light blue of Keep and Remove in Keyword Trimmer. */
+.body tr:has(.tick input:checked) :is(input[type="number"], select) {
+  border-color: #93c5fd;
+  background-color: #dbeafe;
+}
+.bidList .num {
+  width: 64px;
+  text-align: center;
+}
+/* Products stage with `fixedSkus`: one line per product, its portfolio at the right. */
+.preview .products {
+  display: grid;
+  gap: 6px;
+  max-height: 320px;
+  color: #37352f;
+}
+.products li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.dialog .products select {
+  width: auto;
+  min-width: 200px;
+  max-width: 320px;
+}
+.dialog .skuLink {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* Next to a product's name: + adds SKUs to its campaigns, the other lists them. */
+.dialog .skuIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 0 6px 0 0;
+  padding: 0 5px;
+  border-color: #356747;
+  background: #eef5f0;
+  color: #2b553a;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.dialog .skuLink + .skuIcon {
+  margin: 0 0 0 6px;
+}
+.dialog .skuIcon:hover {
+  background: #dfece4;
+}
+.skuIcon svg {
+  width: 14px;
+  height: 14px;
+}
+/* The product the fields under it are for. */
+.body .scope {
+  padding: 14px 16px;
+  border: 1px solid #e9e9e7;
+  border-radius: 10px;
+  background: white;
+}
+/* The search terms a product's campaigns are made from. Drawn on the page, outside the form. */
+.termsPopup {
+  display: grid;
+  gap: 6px;
+  width: min(360px, 92vw);
+  padding: 10px 12px;
+  color: #37352f;
+  font-size: 13px;
+}
+.termsPopup ul {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.termsPopup li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #e9e9e7;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.termsPopup input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d5d1d8;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+.termsPopup input:focus-visible {
+  outline: 2px solid #356747;
+  outline-offset: 1px;
+}
+.termsPopup small {
+  font-size: 11px;
+  color: #787774;
+}
+.termsPopup li button {
+  display: inline-flex;
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 3px;
+  color: #68616d;
+  cursor: pointer;
+}
+.termsPopup li button:hover {
+  color: #c5221f;
+}
+.termsPopup li button:focus-visible {
+  outline: 2px solid #356747;
+  outline-offset: 1px;
+}
+.termsPopup li .skuAdd {
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.termsPopup li .skuAdd:hover {
+  background: #eef5f0;
+  color: #2b553a;
+}
+.skuAdd small,
+.termsPopup li > span small {
+  display: block;
+}
+.termsPopup li svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.body .warn {
+  margin: 0;
+  border: 1px solid #f0d38a;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #fff8e6;
+  color: #6b4a00;
+}
+.preview .warn {
+  margin-top: 10px;
+}
+.bidProduct {
+  display: block;
+  color: #787774;
+}
+.bidList .bidMatch {
+  width: 90px;
+  padding-left: 10px;
+}
+/* On a phone the numbers give their room to the keyword. */
+@media (max-width: 640px) {
+  .bidList .bidMatch {
+    width: 60px;
+  }
+  .bidList .bidMatch + .num {
+    width: 44px;
+  }
+  .bidList .bidMatch ~ :last-child {
+    width: 78px;
+  }
+}
+/* Budget calculator: the button that opens it, and the one that explains it. */
+.dialog :is(button.calculate, button.applyAll) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: #0759d4;
+  background: #eff6ff;
+  color: #0759d4;
+  font-weight: 600;
+}
+.dialog :is(button.calculate, button.applyAll):hover {
+  background: #dbeafe;
+}
+/* The search of a popup, with the button that goes beside it. */
+.findRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.body .findRow input {
+  flex: 1 1 140px;
+  width: auto;
+}
+.dialog .findRow button {
+  flex: none;
+  height: 30px;
+}
+/* What to type before there is any budget. */
+.body .missing {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #f0d38a;
+  border-radius: 8px;
+  background: #fff8e6;
+  color: #6b4a00;
+}
+/* What it asks for: groups side by side, each with its short boxes in one line and a hint no wider than them. */
+.inputGroups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.inputGroup {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #e9e9e7;
+  border-radius: 8px;
+  background: #fafaf8;
+}
+.inputGroup > small {
+  width: 0;
+  min-width: 100%;
+}
+.shortBoxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.shortBoxes label {
+  width: 104px;
+}
+.shortBoxes .or {
+  padding-bottom: 7px;
+  color: #787774;
+}
+.unitBox {
+  position: relative;
+  display: block;
+}
+.unitBox > span {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  color: #787774;
+  font-weight: 400;
+  transform: translateY(-50%);
+}
+.unitBox > .unitAfter {
+  right: 9px;
+  left: auto;
+}
+/* No arrows here: the unit has their place. */
+.unitBox input[type="number"] {
+  appearance: textfield;
+  padding: 0 20px;
+}
+.unitBox input::-webkit-inner-spin-button {
+  display: none;
+}
+/* Dropdown with a search box, for one product of a bulk file. */
+.productPicker {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: min(300px, 100%);
+  font-weight: 600;
+}
+.productPicker > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.productPicker > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.productPicker > button > svg {
+  flex: none;
+}
+.productList {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(420px, 78vw);
+  border: 1px solid #d3d1cb;
+  border-radius: 8px;
+  outline: 0;
+  background: white;
+  box-shadow: 0 8px 24px rgb(15 15 15 / 16%);
+  font-weight: 400;
+}
+.productList > small {
+  display: block;
+  padding: 8px 12px;
+  border-top: 1px solid #e9e9e7;
+}
+.card > .productPicker,
+.card > .productPicker > .productList {
+  width: 100%;
+}
+/* The form cuts off what hangs out of it, so here the list makes room for itself. */
+.card > .productPicker > .productList {
+  position: static;
+}
+.productList ul {
+  max-height: 300px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.productList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.productList li[aria-selected="true"] {
+  background: #f1f1ef;
+}
+.productList li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.productList li > small {
+  flex: none;
+}
+.productList strong {
+  font-weight: 400;
+}
+.productList li small {
+  color: #6b6a67;
+}
+.productList > input {
+  width: calc(100% - 16px);
+  margin: 8px;
+}
+.adjust label:has(.unitBox) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 6px;
+}
+.body .adjust .findCampaign {
+  width: 220px;
+  margin-right: auto;
+}
+.preview p + p {
+  margin-top: 6px;
+}
+.campaignList .verdict:not(:first-child) {
+  width: 200px;
+  text-align: left;
+}
+.campaignList td small {
+  display: block;
+}
+@media (max-width: 640px) {
+  .campaignList .verdict:not(:first-child) {
+    grid-column: 1 / -1;
+  }
+  .calculated td:nth-child(n) {
+    text-align: left;
+  }
+  .calculated td[data-label]::before {
+    display: block;
+  }
+}
+/* How the budget is calculated: one numbered rule after the other. */
+.rules {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rules small {
+  font-size: 12px;
+}
+.rules ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.rules ol > li::marker {
+  font-weight: 700;
+}
+.rules .formula {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #0649ae;
+  font-weight: 600;
+}
+.rules dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f7f6f3;
+}
+.rules dt {
+  font-weight: 600;
+}
+.rules dd {
+  margin: 0;
+}
+.rules ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.rules .bidList {
+  margin: 6px 0;
+}
+.rules .bidList :is(th, td):last-child {
+  width: 58%;
+  padding-left: 10px;
+}
+.productList ul {
+  max-height: 300px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.productList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.productList li[aria-selected="true"] {
+  background: #f1f1ef;
+}
+.productList li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.productList li > small {
+  flex: none;
+}
+.productList strong {
+  font-weight: 400;
+}
+.productList li small {
+  color: #6b6a67;
+}
+.productList > input {
+  width: calc(100% - 16px);
+  margin: 8px;
+}
+.adjust label:has(.unitBox) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 6px;
+}
+.body .adjust .findCampaign {
+  width: 220px;
+  margin-right: auto;
+}
+.preview p + p {
+  margin-top: 6px;
+}
+.campaignList .verdict:not(:first-child) {
+  width: 200px;
+  text-align: left;
+}
+.campaignList td small {
+  display: block;
+}
+@media (max-width: 640px) {
+  .campaignList .verdict:not(:first-child) {
+    grid-column: 1 / -1;
+  }
+  .calculated td:nth-child(n) {
+    text-align: left;
+  }
+  .calculated td[data-label]::before {
+    display: block;
+  }
+}
+/* How the budget is calculated: one numbered rule after the other. */
+.rules {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rules small {
+  font-size: 12px;
+}
+.rules ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.rules ol > li::marker {
+  font-weight: 700;
+}
+.rules .formula {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #0649ae;
+  font-weight: 600;
+}
+.rules dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f7f6f3;
+}
+.rules dt {
+  font-weight: 600;
+}
+.rules dd {
+  margin: 0;
+}
+.rules ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.rules .bidList {
+  margin: 6px 0;
+}
+.rules .bidList :is(th, td):last-child {
+  width: 58%;
+  padding-left: 10px;
+}

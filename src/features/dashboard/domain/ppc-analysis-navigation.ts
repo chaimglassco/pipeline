@@ -55,15 +55,3 @@ export function getScaleInsightsAnalysisHref(asinValue: string, section: PpcAnal
 export function getScaleInsightsSearchTermHref(asinValue: string, from: string, to: string) {
   return getScaleInsightsAnalysisHref(asinValue, "search-terms", from, to);
 }
-
-export function getScaleInsightsKeywordCampaignCreationHref(asinValue: string, keywordValue: string | readonly string[]) {
-  const asin = normalizeDashboardAsin(asinValue);
-  const keywordValues = typeof keywordValue === "string" ? [keywordValue] : keywordValue;
-  const keywords = [...new Set(keywordValues.map(value => value.replace(/\r?\n/g, " ").trim()).filter(Boolean))];
-  if (!asin || !keywords.length) return "https://portal.scaleinsights.com/MassCampaigns/KeywordCampaigns";
-
-  const url = new URL("/MassCampaigns/KeywordCampaigns/Customize", "https://portal.scaleinsights.com");
-  url.searchParams.set("asin", asin);
-  url.searchParams.set("keyword", keywords.join("\n"));
-  return url.toString();
-}

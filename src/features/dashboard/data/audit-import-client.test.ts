@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { advertisedSku, NO_SB_ASSETS, readAssets } from "@/features/campaign-builder/account-assets";
 import { importAuditReport } from "./audit-import-client";
 class FakeWorker {
   static latest: FakeWorker;
@@ -31,4 +32,12 @@ it("returns actionable import errors and releases the worker", async()=>{
 it("rejects worker crashes rather than leaving upload controls busy", async()=>{
   vi.stubGlobal("Worker",FakeWorker); const pending=importAuditReport(request()); FakeWorker.latest.onerror?.();
   await expect(pending).rejects.toThrow("Report processing failed"); expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
+});
+it("keeps a bulk file's SKUs and campaign names for the campaign form, and never empties them", async()=>{
+  const assets={...NO_SB_ASSETS,skus:[["CAME-18","B012345678"]] as [string,string][],campaigns:["Lead came"]};
+  const send=async(found?:typeof assets)=>{ vi.stubGlobal("Worker",FakeWorker); const pending=importAuditReport(request()); FakeWorker.latest.onmessage?.({data:{result:{kind:"ppc",ads:[],period:null,assets:found}}} as MessageEvent); await pending; };
+  await send(assets); await send({...assets,skus:[],campaigns:["Brands only"]}); await send();
+  expect(readAssets()).toEqual(assets);
+  expect(advertisedSku("b012345678","Sample")).toBe("CAME-18"); expect(advertisedSku("B099999999","OWN")).toBe("OWN");
+  localStorage.clear();
 });

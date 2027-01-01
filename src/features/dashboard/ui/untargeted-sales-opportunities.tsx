@@ -2,9 +2,11 @@
 
 import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Copy, ExternalLink, FileUp, SquarePlus, Target } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { advertisedSku } from "@/features/campaign-builder/account-assets";
+import { CampaignBuilder } from "@/features/campaign-builder/campaign-builder";
 import { parseBulkUntargetedStore, PPC_BULK_UNTARGETED_KEY } from "../domain/bulk-untargeted-sales";
 import type { UntargetedOpportunityType } from "../domain/untargeted-sales-opportunities";
-import { getScaleInsightsKeywordCampaignCreationHref, getScaleInsightsSearchTermHref } from "../domain/ppc-analysis-navigation";
+import { getScaleInsightsSearchTermHref } from "../domain/ppc-analysis-navigation";
 import { adSalesSettledOn } from "../domain/weekly-csv-import";
 import { dashboardStorage } from "../state/shared-dashboard-client";
 import ws from "./ppc-performance-workspace.module.css";
@@ -77,7 +79,11 @@ function copyTermForScaleInsights(term: string) {
 }
 
 /** Untargeted sales for one product and week, from the Amazon bulk file imported for that week. Makes no Scale Insights requests. */
-export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { asin: string; weekStart: string; onImport?: () => void }) {
+/** A product name short enough to leave room for the keyword in a campaign name, which Amazon caps at 128 characters. */
+const campaignProductName = (name: string) => name.trim().length <= 40 ? name.trim() : name.trim().slice(0, 41).replace(/[\s,|-]+\S*$/, "");
+
+export function UntargetedSalesOpportunities({ asin, weekStart, sku = "", productName = "", onImport }: { asin: string; weekStart: string; sku?: string; productName?: string; onImport?: () => void }) {
+  const [creating, setCreating] = useState(false);
   const selectionKey = `${asin}:${weekStart}`;
   const saved = dashboardStorage().getItem(PPC_BULK_UNTARGETED_KEY);
   const report = useMemo(() => {
@@ -138,8 +144,8 @@ export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { as
   const visibleSearchTerms = visibleRows.filter(row => row.type === "Search term").map(row => row.term);
   const allVisibleSearchTermsSelected = visibleSearchTerms.length > 0 && visibleSearchTerms.every(term => selectedTerms.has(term));
   const someVisibleSearchTermsSelected = visibleSearchTerms.some(term => selectedTerms.has(term));
-  const selectedTermList = [...selectedTerms];
-  const bulkCampaignHref = getScaleInsightsKeywordCampaignCreationHref(asin, selectedTermList);
+  // Each search term with its cost per click, which the campaign form offers as a starting bid.
+  const campaignTargets = (report?.opportunities ?? []).filter(row => row.type === "Search term" && selectedTerms.has(row.term)).map(row => ({ keyword: row.term, sku: "", asin, cpc: row.clicks ? row.spend / row.clicks : null }));
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someVisibleSearchTermsSelected && !allVisibleSearchTermsSelected;
@@ -190,7 +196,7 @@ export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { as
       </div>
       {filteredRows.length ? <div className={styles.baselineTable}>
         <div className={styles.baselineSummary}><strong>{filteredRows.length} match{filteredRows.length === 1 ? "" : "es"}</strong>
-        {filteredRows.some(row => row.type === "Search term") ? <div className={styles.bulkCampaignBar}><span role="status" aria-live="polite" aria-label={`${selectedTerms.size} search term${selectedTerms.size === 1 ? "" : "s"} selected`}><strong>{selectedTerms.size}</strong> search term{selectedTerms.size === 1 ? "" : "s"} selected</span>{selectedTerms.size ? <a className={styles.bulkCampaignButton} href={bulkCampaignHref} target="_blank" rel="noopener noreferrer" aria-label={`Create bulk campaigns for ${selectedTerms.size} selected search ${selectedTerms.size === 1 ? "term" : "terms"}`}><SquarePlus aria-hidden="true" />Create Bulk Campaigns</a> : <button type="button" className={styles.bulkCampaignButton} disabled><SquarePlus aria-hidden="true" />Create Bulk Campaigns</button>}</div> : null}</div>
+        {filteredRows.some(row => row.type === "Search term") ? <div className={styles.bulkCampaignBar}><span role="status" aria-live="polite" aria-label={`${selectedTerms.size} search term${selectedTerms.size === 1 ? "" : "s"} selected`}><strong>{selectedTerms.size}</strong> search term{selectedTerms.size === 1 ? "" : "s"} selected</span>{selectedTerms.size ? <button type="button" className={styles.bulkCampaignButton} aria-haspopup="dialog" onClick={() => setCreating(true)} aria-label={`Create bulk campaigns for ${selectedTerms.size} selected search ${selectedTerms.size === 1 ? "term" : "terms"}`}><SquarePlus aria-hidden="true" />Create Bulk Campaigns</button> : <button type="button" className={styles.bulkCampaignButton} disabled><SquarePlus aria-hidden="true" />Create Bulk Campaigns</button>}</div> : null}</div>
         <div className={styles.tableScroll}><table className={styles.opportunityTable} aria-label="Untargeted sales opportunities"><thead><tr><th className={styles.selectionCell}><input ref={selectAllRef} type="checkbox" aria-label="Select all visible search terms" checked={allVisibleSearchTermsSelected} disabled={!visibleSearchTerms.length} onChange={toggleVisibleSearchTerms} /></th><th>Search Term</th>{(Object.keys(SORT_LABELS) as SortMetric[]).map(metric => <SortableMetricHeader key={metric} metric={metric} total={metricTotals[metric]} activeMetric={sort.metric} direction={sort.direction} onSort={updateSort} />)}<th>Status</th></tr></thead><tbody>{visibleRows.map(row => <tr key={`${row.type}:${row.term}`}>
           <td className={styles.selectionCell}>{row.type === "Search term" ? <input type="checkbox" aria-label={`Select search term ${row.term}`} checked={selectedTerms.has(row.term)} onChange={() => toggleTerm(row.term)} /> : null}</td>
           <th scope="row"><span className={styles.opportunityTerm}>{row.type === "Product ASIN" ? <a className={styles.productAsinLink} href={`https://www.amazon.com/dp/${encodeURIComponent(row.term)}`} target="_blank" rel="noopener noreferrer"><span>{row.term}</span></a> : <span className={styles.campaignName}>{row.term}</span>}<CopyTermButton term={row.term} /><a className={styles.sourceLink} href={getScaleInsightsSearchTermHref(asin, report.weekStart, report.endDate)} target="_blank" rel="noopener noreferrer" aria-label={`Open Scale Insights Search terms for ${row.term}`} title="Open Scale Insights Search terms and copy this value for Instant Search" onClick={() => copyTermForScaleInsights(row.term)}><ExternalLink aria-hidden="true" /></a></span></th>
@@ -199,5 +205,9 @@ export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { as
         {filteredRows.length > INITIAL_ROW_COUNT ? <button type="button" className={styles.showAllButton} onClick={() => setShowAll(value => !value)}>{showAll ? "Show first 10" : `Show all ${filteredRows.length}`}</button> : null}
       </div> : <p className={styles.emptyCategory}>No confirmed untargeted sales opportunities match these criteria.</p>}
     </> : null}
+    {/* Escape in the form must not reach the dashboard, which would close this report with it. */}
+    {creating ? <div onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
+      <CampaignBuilder targets={campaignTargets} sku={advertisedSku(asin, sku)} productName={campaignProductName(productName)} onClose={() => setCreating(false)} />
+    </div> : null}
   </section>;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getScaleInsightsAnalysisHref, getScaleInsightsKeywordCampaignCreationHref, getScaleInsightsSearchTermHref, normalizeDashboardAsin } from "./ppc-analysis-navigation";
+import { getScaleInsightsAnalysisHref, getScaleInsightsSearchTermHref, normalizeDashboardAsin } from "./ppc-analysis-navigation";
 
 describe("PPC analysis navigation", () => {
   it("builds only validated ASIN-scoped destinations", () => {
@@ -40,15 +40,5 @@ describe("PPC analysis navigation", () => {
     expect(getScaleInsightsSearchTermHref("invalid", "2026-08-26", "2026-09-01")).toBe(
       "https://portal.scaleinsights.com/Ads",
     );
-  });
-
-  it("opens direct SKC customization with the advertised ASIN and keyword", () => {
-    expect(getScaleInsightsKeywordCampaignCreationHref("b012345678", " hobby came for stained glass ")).toBe(
-      "https://portal.scaleinsights.com/MassCampaigns/KeywordCampaigns/Customize?asin=B012345678&keyword=hobby+came+for+stained+glass",
-    );
-    expect(getScaleInsightsKeywordCampaignCreationHref("b012345678", ["hobby came", "lead came", "hobby came"])).toBe(
-      "https://portal.scaleinsights.com/MassCampaigns/KeywordCampaigns/Customize?asin=B012345678&keyword=hobby+came%0Alead+came",
-    );
-    expect(getScaleInsightsKeywordCampaignCreationHref("invalid", "hobby came")).toBe("https://portal.scaleinsights.com/MassCampaigns/KeywordCampaigns");
   });
 });
