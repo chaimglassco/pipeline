@@ -936,6 +936,18 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
     const openers = screen.getAllByRole("button").filter(button => button.getAttribute("aria-haspopup") === "dialog");
     expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets", "Untargeted", "Campaigns"]);
+    // On laptop-size screens the first three fold into a three-dot menu that closes after a choice, Escape or a click elsewhere.
+    const dots = screen.getByRole("button", { name: "Goals, action items and summary" });
+    const menu = document.getElementById(dots.getAttribute("aria-controls")!)!;
+    expect(within(menu).getAllByRole("button")).toEqual(openers.slice(0, 3));
+    for (const close of [() => fireEvent.click(openers[0]), () => fireEvent.keyDown(window, { key: "Escape" }), () => fireEvent.pointerDown(document.body)]) {
+      fireEvent.click(dots);
+      expect(dots).toHaveAttribute("aria-expanded", "true");
+      expect(menu).toHaveAttribute("data-open", "true");
+      close();
+      expect(dots).toHaveAttribute("aria-expanded", "false");
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
     for (const [index, name] of ["Strategic Goals", "Action Items", "Weekly Summary"].entries()) {
       const panel = screen.getByRole("dialog", { name });
       expect(panel.className).toMatch(/planningPopupHidden/);

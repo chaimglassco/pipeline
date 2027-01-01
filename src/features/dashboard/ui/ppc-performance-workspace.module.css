@@ -496,7 +496,9 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 /* The scrollbar floats with the header; its white bottom edge covers rows passing between the two. */
 .weeklyTableTopScroll { position: sticky; top: -24px; /* cancels the page area padding so no rows show above it */ z-index: 5; height: 20px; margin-bottom: 0; border-bottom: 4px solid #fff; }
 /* Goals and Action items open from header buttons; their cards stay in the page markup and show inside an overlay when opened. */
-.headerPopupButtons { display: grid; gap: 8px; align-content: center; justify-self: end; grid-column: -2; }
+.headerPopupMenu { position: relative; justify-self: end; grid-column: -2; }
+.headerPopupTrigger { display: none; }
+.headerPopupButtons { display: grid; gap: 8px; align-content: center; }
 .headerPopupButtons button { justify-content: flex-start; white-space: nowrap; }
 .headerPopupButtons button span { margin-left: auto; padding-left: 10px; color: var(--muted); font-weight: 500; }
 .planningStack { margin-bottom: -24px; }
@@ -507,7 +509,7 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 .planningPopupPanel > .card { border: 0; padding-top: 44px; }
 .planningPopupClose { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .planningPopupClose:hover { background: rgba(55, 53, 47, .08); color: #37352f; }
-@media (max-width: 1279px) { .headerPopupButtons { grid-column: auto; justify-self: start; grid-auto-flow: column; } }
+@media (max-width: 1279px) { .headerPopupMenu { grid-column: auto; justify-self: start; } .headerPopupButtons { grid-auto-flow: column; } }
 /* Slide panel instead of a centered popup: full height, slides in from the right edge of the workspace. */
 .planningPopupBackdrop { place-items: stretch end; padding: 0; background: rgba(15, 15, 15, .25); }
 .planningPopupPanel { width: min(520px, 100%); height: 100%; border-radius: 0; box-shadow: -8px 0 24px rgba(15, 15, 15, .16); animation: planningSlideIn 180ms ease-out; }
@@ -537,3 +539,25 @@ summary.weekMetricGroupHeading::-webkit-details-marker { display: none; }
 .weeklyTable tbody tr:not(.weeklyGroupHeader) td { transition: transform 160ms cubic-bezier(.2, .8, .2, 1), box-shadow 160ms ease, background-color 160ms ease; }
 .weeklyTable tbody tr:not(.weeklyGroupHeader) td:hover { position: relative; z-index: 1; border-radius: 6px; background: #e6e5e1 !important; box-shadow: 0 6px 16px rgba(15, 15, 15, .14), 0 0 0 1px rgba(15, 15, 15, .06); transform: translateY(-1px) scale(1.06); }
 @media (prefers-reduced-motion: reduce) { .weeklyTable tbody tr:not(.weeklyGroupHeader) td { transition: none; } .weeklyTable tbody tr:not(.weeklyGroupHeader) td:hover { transform: none; } }
+/* Laptop-size workspace: Goals, Action items and Summary fold into a three-dot menu, so the analysis links fit beside the budget
+   and the ASIN/SKU row gets the full width beneath them. */
+@media (min-width: 1280px) {
+  @container (max-width: 980px) {
+    .workspaceHeader { grid-template-columns: 80px max-content minmax(0,1fr) 32px; }
+    .headerLinks { display: contents; }
+    .headerLinks .asinNavigation { grid-column: 3; grid-row: 1; justify-self: center; align-self: center; }
+    .workspaceHeader .headerIdentifiers { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+    .headerPopupMenu { grid-row: 1; align-self: start; }
+    .headerPopupTrigger { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: white; color: #37352f; }
+    .headerPopupTrigger:hover, .headerPopupTrigger[aria-expanded="true"] { background: #f4f4f5; }
+    .headerPopupTrigger svg { width: 16px; height: 16px; }
+    .headerPopupButtons { display: none; position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; min-width: 170px; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: white; box-shadow: 0 8px 24px rgba(15, 15, 15, .16); }
+    .headerPopupButtons[data-open="true"] { display: grid; }
+    .headerPopupButtons button { min-height: 32px; border-color: transparent; }
+  }
+  /* Too narrow for the links beside the budget: they take a row of their own. */
+  @container (max-width: 680px) {
+    .headerLinks .asinNavigation { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
+    .workspaceHeader .headerIdentifiers { grid-row: 3; }
+  }
+}

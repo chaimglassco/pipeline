@@ -8,6 +8,7 @@ import { readAuditFile } from "../data/ppc-audit-files";
 import { ProductDiscovery } from "./product-discovery";
 import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, weeksWithSponsoredBrands, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
+import { HeaderPopupMenu } from "./header-popup-menu";
 import { TermHistoryPanel } from "./term-history-panel";
 
 import Image from "next/image";
@@ -957,11 +958,11 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
             <span>SKU: {selectedProduct.sku ? <><a href={`https://sellercentral.amazon.com/myinventory/inventory?searchField=sku&searchTerm=${encodeURIComponent(selectedProduct.sku)}`} target="_blank" rel="noopener noreferrer" title={selectedProduct.sku} aria-label={`Open selected product SKU ${selectedProduct.sku} in Seller Central`}>{selectedProduct.sku}</a><CopyIdentifierButton key={selectedProduct.sku} value={selectedProduct.sku} kind="SKU" /></> : "N/A"}</span>
           </p>
           </div>
-          <div className={ws.headerPopupButtons}>
+          <HeaderPopupMenu>
             <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("goals")}><Flag aria-hidden="true" />Goals<span>{report.goals.length}</span></button>
             <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("actions")}><ListOrdered aria-hidden="true" />Action items<span>{report.actions.length}</span></button>
             <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("summary")}><FileText aria-hidden="true" />Summary</button>
-          </div>
+          </HeaderPopupMenu>
           <div className={ws.saveArea}><button type="button" className={ws.secondaryButton} disabled={!canEdit} onClick={()=>setManualEditorOpen(true)}>{manualMode ? "Edit manual metrics" : "Enter metrics"}</button><button type="button" className={ws.secondaryButton} aria-label="Refresh Data" disabled={(!manualMode && displayedPerformanceLoad.status === "loading") || !selectedAsin} onClick={() => { refreshRequest.current = snapshotKey; setPerformanceRefresh(value => value + 1); }}><RefreshCw aria-hidden="true" />Refresh Data</button><small className={saveNotice || sharedSaveStatus?.error || sharedSaveStatus?.recoveryError ? ws.unsaved : ws.saved}>{saveMessage}</small></div>
         </header>
 
