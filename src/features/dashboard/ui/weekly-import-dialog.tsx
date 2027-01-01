@@ -19,11 +19,13 @@ const SLOTS = [
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, history, onImport, onClose }: {
+export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, history, sponsoredBrandsWeeks = [], onImport, onClose }: {
   weekStart: string;
   /** Week starts the files can be applied to, newest first. */
   weekOptions: string[];
   history: WeeklyImportHistoryEntry[];
+  /** Week starts whose saved ad numbers include Sponsored Brands from an SB Report. */
+  sponsoredBrandsWeeks?: string[];
   onImport: (files: File[], weekStart: string, progress: (step: WeeklyImportProgress) => void, sbReport?: File | null) => Promise<WeeklyImportOutcome>;
   onClose: () => void;
 }) {
@@ -37,6 +39,8 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
   const [outcome, setOutcome] = useState<WeeklyImportOutcome | null>(null);
   const [error, setError] = useState("");
   const busy = progress != null && progress.percent < 100 && !error;
+  // A PPC Report replaces all saved ad numbers, so without the SB Report the Sponsored Brands part is lost.
+  const dropsSponsoredBrands = !!ppcFile && !sbFile && sponsoredBrandsWeeks.includes(weekStart);
   const dialog = useRef<HTMLDivElement>(null);
   const previousImport = history.find(entry => entry.weekStart === weekStart);
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.querySelector<HTMLElement>("select,input,button")?.focus(); return () => previous?.focus(); }, []);
@@ -92,6 +96,7 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
           </section>;
         })}
       </div>
+      {dropsSponsoredBrands ? <p className={w.notice} role="alert"><strong>This will remove Sponsored Brands numbers.</strong> The numbers saved for {formatWeekRange(weekStart)} include an SB Report. Importing this PPC Report without one removes that Sponsored Brands spend and sales. To keep them, use the Amazon bulk file and add the SB Report for the same week.</p> : null}
       {progress ? <div className={w.progress}>
         <div role="progressbar" aria-label="Import progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} className={w.track}><span style={{ width: `${progress.percent}%` }} data-state={error ? "error" : progress.percent === 100 ? "done" : "running"} /></div>
         <small aria-live="polite">{error ? "Import stopped." : progress.label}</small>

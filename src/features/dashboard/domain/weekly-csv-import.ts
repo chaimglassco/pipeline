@@ -88,6 +88,13 @@ export function importWeeklyPerformanceCsv(files: ImportFile[], asins: string[],
   return { snapshots, missing };
 }
 
+/**
+ * Week starts whose saved ad numbers include an SB Report split. The import records its ad source as "bulk.xlsx + sb-report",
+ * which a later Business Report import keeps and a later ad import replaces.
+ */
+export const weeksWithSponsoredBrands = (snapshots: ScaleInsightsWeeklyPerformance[]) =>
+  [...new Set(snapshots.filter(snapshot => /^Imported .+\.xlsx \+ ./i.test(snapshot.freshness.adsDataAsOf)).map(snapshot => snapshot.startDate))];
+
 export const PPC_WEEKLY_IMPORT_HISTORY_KEY = "glassco.ppcWeeklyImportHistory.v1";
 export type WeeklyImportHistoryEntry = { id: string; importedAt: string; weekStart: string; files: string[]; products: number; missing: number; by: string };
 export type WeeklyImportHistory = Record<string, WeeklyImportHistoryEntry>;

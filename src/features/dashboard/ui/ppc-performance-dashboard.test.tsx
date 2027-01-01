@@ -1213,6 +1213,70 @@ it("refreshes every product at once so switching products needs no new Scale Ins
   }, 45_000);
 
 
+  it("warns before a PPC re-import drops the week's saved Sponsored Brands numbers", async () => {
+    vi.mocked(fetch).mockImplementation(async input => String(input).includes("/api/dashboard/performance?")
+      ? { ok: false, status: 502, json: async () => ({ error: "Unavailable." }) } as Response
+      : { ok: true, status: 200, json: async () => ({ products: [{ id: "product-2", name: "Lead Nippers", asin: "B012345679", sku: "LN-01", stageId: "launch", status: "Active" }] }) } as Response);
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    await screen.findByRole("table", { name: "Six-week performance" });
+    const header = ["Product", "Entity", "Campaign ID", "Campaign Name", "ASIN (Informational only)", "Impressions", "Clicks", "Spend", "Sales", "Orders", "Units", "Creative ASINs", "Ad ID"];
+    const workbook = new Workbook();
+    workbook.addWorksheet("Sponsored Products Campaigns").addRows([header, ["Sponsored Products", "Product Ad", "1", "SP", "B012345679", 900, 30, 30, 120, 4, 5, "", ""]]);
+    workbook.addWorksheet("SB Multi Ad Group Campaigns").addRows([header, ["Sponsored Brands", "Campaign", "77", "SB", "", 500, 20, 10, 40, 2, 2, "", ""]]);
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+    const bulk = new File([bytes], "bulk.xlsx");
+    Object.defineProperty(bulk, "arrayBuffer", { value: async () => bytes.buffer });
+    const csv = (name: string, text: string) => { const file = new File([text], name, { type: "text/csv" }); Object.defineProperty(file, "text", { value: async () => text }); Object.defineProperty(file, "arrayBuffer", { value: async () => Uint8Array.from(new TextEncoder().encode(text)).buffer }); return file; };
+    const business = csv("BusinessReport.csv", "(Child) ASIN,Sessions - Total,Units Ordered,Ordered Product Sales,Total Order Items\nB012345679,80,9,1250,9");
+    const sb = csv("sb.csv", "Campaign Name,Purchased ASIN,14 Day Total Sales,14 Day Total Orders (#),14 Day Total Units (#)\nSB,B012345679,40,2,2");
+    const open = () => { fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" })); return screen.getByRole("dialog", { name: "Import week from CSV" }); };
+    const choose = async (dialog: HTMLElement, slot: string, file: File) => {
+      const input = within(dialog).getByLabelText("Choose " + slot + " CSV");
+      fireEvent.change(input, { target: { files: [file] } });
+      await waitFor(() => expect(input.closest("label")).toHaveAttribute("data-chosen", "true"));
+    };
+    const finish = async (dialog: HTMLElement) => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+      await within(dialog).findByText(/^Completed: 1 products updated/, {}, { timeout: 15000 });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    };
+    const spend = () => JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345679:2026-08-26"].metrics.spend;
+
+    // Nothing is saved yet, so a PPC Report alone is fine.
+    let dialog = open();
+    await choose(dialog, "PPC Report", bulk);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await choose(dialog, "SB Report", sb);
+    await finish(dialog);
+    expect(spend()).toBe(40);
+
+    // A Business Report alone keeps the Sponsored Brands numbers: no warning, and the week is still protected afterwards.
+    dialog = open();
+    await choose(dialog, "Business Report", business);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await finish(dialog);
+    expect(spend()).toBe(40);
+
+    dialog = open();
+    await choose(dialog, "PPC Report", bulk);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("This will remove Sponsored Brands numbers.");
+    // Another week, or adding the SB Report, clears it.
+    fireEvent.change(within(dialog).getByLabelText("Apply to week"), { target: { value: "2026-08-19" } });
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Apply to week"), { target: { value: "2026-08-26" } });
+    await choose(dialog, "SB Report", sb);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove SB Report file" }));
+    expect(within(dialog).getByRole("alert")).toBeVisible();
+
+    // It only warns. Once the numbers are replaced there is nothing left to lose.
+    await finish(dialog);
+    expect(spend()).toBe(30);
+    dialog = open();
+    await choose(dialog, "PPC Report", bulk);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  }, 45_000);
+
   it("opens Keyword Research as a tab beside Product Discovery and remembers it", async () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     const tabs = within(screen.getByRole("tablist", { name: "PPC workspace views" }));

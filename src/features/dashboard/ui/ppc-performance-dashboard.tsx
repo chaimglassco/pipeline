@@ -6,7 +6,7 @@ import { KeywordResearchWorkspace } from "@/features/keyword-research/keyword-re
 import { importAuditReport } from "../data/audit-import-client";
 import { readAuditFile } from "../data/ppc-audit-files";
 import { ProductDiscovery } from "./product-discovery";
-import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, weeksWithSponsoredBrands, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
 import { SearchQueryPerformance } from "./search-query-performance";
 import { TermHistoryPanel } from "./term-history-panel";
@@ -1005,7 +1005,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     </>}
 
 
-    {importOpen ? <WeeklyImportDialog weekStart={activeWeekStart} weekOptions={Array.from({ length: 12 }, (_, index) => addDaysIso(currentWeekStart, index * -7))} history={importHistory} onImport={importWeek} onClose={() => setImportOpen(false)} /> : null}
+    {importOpen ? <WeeklyImportDialog weekStart={activeWeekStart} weekOptions={Array.from({ length: 12 }, (_, index) => addDaysIso(currentWeekStart, index * -7))} history={importHistory} sponsoredBrandsWeeks={weeksWithSponsoredBrands(Object.values(performanceCache))} onImport={importWeek} onClose={() => setImportOpen(false)} /> : null}
     {manualEditorOpen && report && selectedProduct ? <ManualWeeklyMetrics key={selectedKey} report={report} productName={selectedProduct.name} onClose={()=>setManualEditorOpen(false)} onSave={(metrics,dataState)=>{replaceReport(saveManualPerformance(report,selectedAsin,metrics,dataState,new Date().toISOString()));setManualEditorOpen(false);}} onResume={manualMode?()=>{replaceReport(resumeAutomaticPerformance(report,cachedPerformance));setManualEditorOpen(false);refreshRequest.current=snapshotKey;setPerformanceRefresh(v=>v+1);}:undefined} /> : null}
     {monthPickerOpen ? <div className={styles.monthDialogBackdrop} onMouseDown={event => { if (event.target === event.currentTarget) setMonthPickerOpen(false); }}>
       <section className={styles.monthDialog} role="dialog" aria-modal="true" aria-labelledby="month-dialog-heading">
