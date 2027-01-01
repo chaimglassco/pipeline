@@ -2,7 +2,7 @@
 import { CheckCircle2, FileUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatWeekRange } from "../domain/ppc-dashboard-state";
-import type { WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
+import type { SavedWeekFiles, WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import s from "./manual-weekly-metrics.module.css";
 import w from "./weekly-import-dialog.module.css";
 
@@ -19,13 +19,19 @@ const SLOTS = [
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, history, sponsoredBrandsWeeks = [], onImport, onClose }: {
+export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, history, sponsoredBrandsWeeks = [], savedFiles = () => ({}), untargetedWeeks = [], onImport, onDelete, onClose }: {
   weekStart: string;
   /** Week starts the files can be applied to, newest first. */
   weekOptions: string[];
   history: WeeklyImportHistoryEntry[];
   /** Week starts whose saved ad numbers include Sponsored Brands from an SB Report. */
   sponsoredBrandsWeeks?: string[];
+  /** The uploaded files behind a week's saved numbers. */
+  savedFiles?: (weekStart: string) => SavedWeekFiles;
+  /** Week starts whose bulk file search terms are saved for the Untargeted report. */
+  untargetedWeeks?: string[];
+  /** Removes one report's numbers from a week. Sponsored Brands is part of the ad numbers, so "ppc" removes both. */
+  onDelete?: (weekStart: string, report: "ppc" | "business") => void;
   onImport: (files: File[], weekStart: string, progress: (step: WeeklyImportProgress) => void, sbReport?: File | null) => Promise<WeeklyImportOutcome>;
   onClose: () => void;
 }) {
@@ -42,11 +48,20 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
   // A PPC Report replaces all saved ad numbers, so without the SB Report the Sponsored Brands part is lost.
   const dropsSponsoredBrands = !!ppcFile && !sbFile && sponsoredBrandsWeeks.includes(weekStart);
   const dialog = useRef<HTMLDivElement>(null);
-  const previousImport = history.find(entry => entry.weekStart === weekStart);
+  const saved = savedFiles(weekStart);
+  const [confirming, setConfirming] = useState<"ppc" | "business" | null>(null);
+  const [deleted, setDeleted] = useState("");
+  const remove = (report: "ppc" | "business") => {
+    setError(""); setOutcome(null); setProgress(null); setDeleted(""); setConfirming(null);
+    try {
+      onDelete?.(weekStart, report);
+      setDeleted(`${report === "ppc" ? "PPC Report" : "Business Report"} numbers deleted for ${formatWeekRange(weekStart)}.`);
+    } catch (deleteError) { setError(deleteError instanceof Error ? deleteError.message : "The numbers could not be deleted."); }
+  };
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.querySelector<HTMLElement>("select,input,button")?.focus(); return () => previous?.focus(); }, []);
 
   const run = async () => {
-    setError(""); setOutcome(null); setProgress({ percent: 0, label: "Starting…" });
+    setError(""); setOutcome(null); setDeleted(""); setConfirming(null); setProgress({ percent: 0, label: "Starting…" });
     try {
       const result = await onImport(files, weekStart, setProgress, sbFile);
       setImportedWeek(weekStart);
@@ -68,23 +83,29 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
     }}>
       <header><h2 id="weekly-import-heading">Import week from CSV</h2><button type="button" onClick={onClose} disabled={busy} aria-label="Close import">×</button></header>
       <label className={w.week}><span>Apply to week</span>
-        <select value={weekStart} disabled={busy} onChange={event => { setWeekStart(event.target.value); setOutcome(null); setError(""); setProgress(null); }}>
+        <select value={weekStart} disabled={busy} onChange={event => { setWeekStart(event.target.value); setConfirming(null); setDeleted(""); setOutcome(null); setError(""); setProgress(null); }}>
           {[...new Set([weekStart, ...weekOptions])].sort((a, b) => b.localeCompare(a)).map(option => <option key={option} value={option}>{formatWeekRange(option)}</option>)}
         </select></label>
-      <p>Upload the PPC Report (Amazon bulk file or Scale Insights export), the Business Report, or both, exported for exactly <strong>{formatWeekRange(weekStart)}</strong>. A file you leave out keeps its saved numbers. No Scale Insights requests are used.</p>
-      {previousImport ? <p className={w.notice} role="note">Already imported {when(previousImport.importedAt)} by {previousImport.by} ({previousImport.files.join(" + ")}). Importing again replaces those numbers; it does not add to them.</p> : null}
+      <p>Upload the PPC Report (Amazon bulk file or Scale Insights export), the Business Report, or both, exported for exactly <strong>{formatWeekRange(weekStart)}</strong>. A file you leave out keeps its saved numbers; replacing a file replaces its numbers and never adds to them. No Scale Insights requests are used.</p>
       <div className={w.slots}>
         {SLOTS.map(slot => {
           const file = { ppc: ppcFile, business: businessFile, sb: sbFile }[slot.key];
           const setFile = { ppc: setPpcFile, business: setBusinessFile, sb: setSbFile }[slot.key];
+          const current = saved[slot.key];
           return <section key={slot.key} className={w.slot} aria-label={slot.title}>
             <h3>{slot.title}</h3>
             <small>{slot.hint}</small>
-            <label className={w.picker} data-chosen={file ? "true" : undefined}><FileUp aria-hidden="true" /><span>{file ? file.name : slot.pick}</span>
+            {current ? <div className={w.saved}>
+              <CheckCircle2 aria-hidden="true" />
+              <div><strong>{current.name}</strong><small>{current.importedAt ? `Uploaded ${when(current.importedAt)} by ${current.by} · ` : "Uploaded · "}{current.products} products</small></div>
+            </div> : null}
+            {current && slot.key === "ppc" && /\.xlsx$/i.test(current.name) && !untargetedWeeks.includes(weekStart) ? <small>Untargeted has no search terms for this week yet. Upload this bulk file once more to fill it.</small> : null}
+            {current && slot.key === "sb" ? <small>Saved together with the PPC Report. To replace it, choose the bulk file again too. Deleting the PPC Report deletes both.</small> : null}
+            <label className={w.picker} data-chosen={file ? "true" : undefined}><FileUp aria-hidden="true" /><span>{file ? file.name : current ? "Replace file" : slot.pick}</span>
               <input className="sr-only" type="file" accept={slot.accept} aria-label={`Choose ${slot.title} CSV`} disabled={busy} onChange={async event => {
                 const chosen = event.target.files?.[0] ?? null;
                 event.target.value = "";
-                setOutcome(null); setError(""); setProgress(null);
+                setOutcome(null); setError(""); setProgress(null); setDeleted(""); setConfirming(null);
                 if (!chosen) return;
                 // A bulk workbook is too large to check here; it is validated when Import runs.
                 if (slot.key === "sb" || slot.key === "ppc" && /\.xlsx$/i.test(chosen.name)) { setFile(chosen); return; }
@@ -92,7 +113,11 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
                 if (!(slot.columns as readonly string[]).every(column => header.includes(column))) { setError(`${chosen.name} is not a ${slot.title} export. ${slot.hint}`); return; }
                 setFile(chosen);
               }} /></label>
-            {file ? <button type="button" className={w.clear} disabled={busy} onClick={() => setFile(null)} aria-label={`Remove ${slot.title} file`}>Remove</button> : null}
+            {file ? <button type="button" className={w.clear} disabled={busy} onClick={() => setFile(null)} aria-label={`Remove ${slot.title} file`}>{current ? "Keep the saved file instead" : "Remove"}</button> : null}
+            {current && !file && onDelete && slot.key !== "sb" ? confirming === slot.key ? <div className={w.confirm} role="group" aria-label={`Delete ${slot.title} numbers`}>
+              <p>Delete the {slot.key === "ppc" ? `ad numbers${saved.sb ? ", Sponsored Brands" : ""} and Untargeted terms` : "total sales, orders, units and sessions"} for {formatWeekRange(weekStart)} from {current.products} products? This is for the whole team and cannot be undone without the file.</p>
+              <div><button type="button" disabled={busy} onClick={() => remove(slot.key)}>Delete numbers</button><button type="button" autoFocus onClick={() => setConfirming(null)}>Keep</button></div>
+            </div> : <button type="button" className={w.clear} disabled={busy} onClick={() => { setDeleted(""); setConfirming(slot.key); }} aria-label={`Delete ${slot.title} numbers for this week`}>Delete</button> : null}
           </section>;
         })}
       </div>
@@ -102,6 +127,7 @@ export function WeeklyImportDialog({ weekStart: initialWeekStart, weekOptions, h
         <small aria-live="polite">{error ? "Import stopped." : progress.label}</small>
       </div> : null}
       {error ? <p className={w.error} role="alert">{error}</p> : null}
+      {deleted ? <p className={w.done} role="status"><CheckCircle2 aria-hidden="true" />{deleted}</p> : null}
       {outcome ? <p className={w.done} role="status"><CheckCircle2 aria-hidden="true" />Completed: {outcome.products} products updated for {formatWeekRange(importedWeek)}.{outcome.missing ? ` ${outcome.missing} not in the files kept their data.` : ""}{outcome.warning ? ` ${outcome.warning}` : ""}</p> : null}
       {outcome?.notice ? <p className={w.notice}>{outcome.notice}</p> : null}
       <footer><button type="button" onClick={onClose} disabled={busy}>{outcome ? "Done" : "Cancel"}</button><button type="button" onClick={() => void run()} disabled={busy || !files.length}>{busy ? "Importing…" : "Import"}</button></footer>

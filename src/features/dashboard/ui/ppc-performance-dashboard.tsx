@@ -6,7 +6,7 @@ import { KeywordResearchWorkspace } from "@/features/keyword-research/keyword-re
 import { importAuditReport } from "../data/audit-import-client";
 import { readAuditFile } from "../data/ppc-audit-files";
 import { ProductDiscovery } from "./product-discovery";
-import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, weeksWithSponsoredBrands, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, savedWeekFiles, weeksWithSponsoredBrands, withoutWeeklyReport, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
 import { HeaderPopupMenu } from "./header-popup-menu";
 import { TermHistoryPanel } from "./term-history-panel";
@@ -611,6 +611,34 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     progress({ percent: 100, label: "Completed" });
     return { products: snapshots.length, missing: missing.length, warning, notice: [...importNotes, notice].filter(Boolean).join(" ") };
   };
+  // Takes one uploaded report's numbers out of a week. Other reports, other weeks and manually entered numbers stay.
+  const deleteWeekReport = (weekStart: string, report: "ppc" | "business") => {
+    const history = parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY));
+    const saved = savedWeekFiles(Object.values(cacheRef.current), Object.values(history), weekStart);
+    const names = (report === "ppc" ? [saved.ppc, saved.sb] : [saved.business]).flatMap(file => file ? [file.name] : []);
+    const { updated, removed } = withoutWeeklyReport(Object.values(cacheRef.current), weekStart, report);
+    const next = { ...cacheRef.current };
+    for (const snapshot of updated) next[performanceCacheKey(snapshot.asin, weekStart)] = snapshot;
+    for (const snapshot of removed) delete next[performanceCacheKey(snapshot.asin, weekStart)];
+    // Saved first: if storage refuses, the numbers on screen stay as they were.
+    dashboardStorage().setItem(PPC_PERFORMANCE_CACHE_KEY, JSON.stringify({ version: 1, entries: next }));
+    cacheRef.current = next;
+    setPerformanceCache(next);
+    if (report === "ppc") {
+      const weeks = parseBulkUntargetedStore(dashboardStorage().getItem(PPC_BULK_UNTARGETED_KEY));
+      if (weeks[weekStart]) {
+        delete weeks[weekStart];
+        dashboardStorage().setItem(PPC_BULK_UNTARGETED_KEY, JSON.stringify({ version: 1, entries: weeks }));
+      }
+    }
+    // The history keeps a line for the deletion, so the team can see who removed the numbers.
+    const entries = withWeeklyImportHistoryEntry(history, {
+      id: crypto.randomUUID(), importedAt: new Date().toISOString(), weekStart, files: names.map(name => `Deleted: ${name}`),
+      products: updated.length + removed.length, missing: 0, by: readStoredPipelineSession()?.name || "Unknown user",
+    });
+    dashboardStorage().setItem(PPC_WEEKLY_IMPORT_HISTORY_KEY, JSON.stringify({ version: 1, entries }));
+    setImportHistory(Object.values(entries));
+  };
   const openImport = () => {
     setImportHistory(Object.values(parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY))).sort((a, b) => b.importedAt.localeCompare(a.importedAt)));
     setImportOpen(true);
@@ -1010,7 +1038,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     </>}
 
 
-    {importOpen ? <WeeklyImportDialog weekStart={activeWeekStart} weekOptions={Array.from({ length: 12 }, (_, index) => addDaysIso(currentWeekStart, index * -7))} history={importHistory} sponsoredBrandsWeeks={weeksWithSponsoredBrands(Object.values(performanceCache))} onImport={importWeek} onClose={() => setImportOpen(false)} /> : null}
+    {importOpen ? <WeeklyImportDialog weekStart={activeWeekStart} weekOptions={Array.from({ length: 12 }, (_, index) => addDaysIso(currentWeekStart, index * -7))} history={importHistory} sponsoredBrandsWeeks={weeksWithSponsoredBrands(Object.values(performanceCache))} savedFiles={weekStart => savedWeekFiles(Object.values(performanceCache), importHistory, weekStart)} untargetedWeeks={Object.keys(parseBulkUntargetedStore(dashboardStorage().getItem(PPC_BULK_UNTARGETED_KEY)))} onDelete={deleteWeekReport} onImport={importWeek} onClose={() => setImportOpen(false)} /> : null}
     {manualEditorOpen && report && selectedProduct ? <ManualWeeklyMetrics key={selectedKey} report={report} productName={selectedProduct.name} onClose={()=>setManualEditorOpen(false)} onSave={(metrics,dataState)=>{replaceReport(saveManualPerformance(report,selectedAsin,metrics,dataState,new Date().toISOString()));setManualEditorOpen(false);}} onResume={manualMode?()=>{replaceReport(resumeAutomaticPerformance(report,cachedPerformance));setManualEditorOpen(false);refreshRequest.current=snapshotKey;setPerformanceRefresh(v=>v+1);}:undefined} /> : null}
     {monthPickerOpen ? <div className={styles.monthDialogBackdrop} onMouseDown={event => { if (event.target === event.currentTarget) setMonthPickerOpen(false); }}>
       <section className={styles.monthDialog} role="dialog" aria-modal="true" aria-labelledby="month-dialog-heading">

@@ -231,3 +231,56 @@ export function sbAdsByAsin(sheets: AuditSheet[], reportRows: string[][], name: 
  * An export made before this day understates the week's ad sales and orders.
  */
 export const adSalesSettledOn = (weekStart: string, attributionDays = 7) => addDaysIso(weekStart, 6 + attributionDays + 1);
+
+/** One uploaded file whose numbers a week is using now. `importedAt` and `by` are empty when the upload is no longer in the history. */
+export type SavedWeekFile = { name: string; products: number; importedAt: string; by: string };
+export type SavedWeekFiles = { ppc?: SavedWeekFile; business?: SavedWeekFile; sb?: SavedWeekFile };
+const importedName = (source: string) => /^Imported (.+)$/.exec(source)?.[1] ?? "";
+
+/**
+ * The uploaded files behind a week's saved numbers, read from the numbers themselves: the history also lists uploads that were replaced since.
+ * Products missing from a newer file keep an older one's numbers; the newest upload is named, and `products` counts every imported product.
+ */
+export function savedWeekFiles(snapshots: ScaleInsightsWeeklyPerformance[], history: WeeklyImportHistoryEntry[], weekStart: string): SavedWeekFiles {
+  const week = snapshots.filter(snapshot => snapshot.startDate === weekStart);
+  const newest = (names: string[]): SavedWeekFile | undefined => {
+    const used = names.filter(Boolean);
+    if (!used.length) return undefined;
+    const upload = history.filter(entry => entry.weekStart === weekStart && entry.files.some(file => used.includes(file))).sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0];
+    return { name: upload?.files.find(file => used.includes(file)) ?? used[0]!, products: used.length, importedAt: upload?.importedAt ?? "", by: upload?.by ?? "" };
+  };
+  const ads = newest(week.map(snapshot => importedName(snapshot.freshness.adsDataAsOf)));
+  const business = newest(week.map(snapshot => importedName(snapshot.freshness.salesDataAsOf)));
+  // The ad source of a bulk file imported with an SB Report is "bulk.xlsx + sb-report".
+  const [, bulkName, sbName] = /^(.+?\.xlsx) \+ (.+)$/i.exec(ads?.name ?? "") ?? [];
+  return {
+    ...(ads ? { ppc: { ...ads, name: bulkName ?? ads.name } } : {}),
+    ...(business ? { business } : {}),
+    ...(ads && sbName ? { sb: { ...ads, name: sbName } } : {}),
+  };
+}
+
+/**
+ * Removes one uploaded report's numbers from a week's snapshots. The other report's numbers stay; a snapshot left with nothing is listed in `removed`.
+ * Only numbers that came from an upload are touched, so a week filled from Scale Insights is left alone. Sponsored Brands is part of the ad numbers and goes with them.
+ */
+export function withoutWeeklyReport(snapshots: ScaleInsightsWeeklyPerformance[], weekStart: string, report: "ppc" | "business") {
+  const updated: ScaleInsightsWeeklyPerformance[] = [], removed: ScaleInsightsWeeklyPerformance[] = [];
+  const [dropKeys, keepKeys, dropSource, keepSource] = report === "ppc"
+    ? [AD_KEYS, SALES_KEYS, "adsDataAsOf", "salesDataAsOf"] as const : [SALES_KEYS, AD_KEYS, "salesDataAsOf", "adsDataAsOf"] as const;
+  for (const snapshot of snapshots) {
+    if (snapshot.startDate !== weekStart || !importedName(snapshot.freshness[dropSource])) continue;
+    const metrics = snapshot.metrics as Record<string, number | null | undefined>;
+    if (!snapshot.freshness[keepSource] && !keepKeys.some(key => metrics[key])) { removed.push(snapshot); continue; }
+    const kept = importedName(snapshot.freshness[keepSource]);
+    const next = parsePerformanceSnapshot({
+      ...snapshot,
+      metrics: { ...metrics, ...Object.fromEntries(dropKeys.map(key => [key, 0])) },
+      freshness: { ...snapshot.freshness, [dropSource]: "" },
+      warnings: kept ? [`Imported from ${kept}.`] : [],
+    });
+    if (!next) throw new Error(`The saved numbers for ${snapshot.asin} could not be updated. Nothing was deleted.`);
+    updated.push(next);
+  }
+  return { updated, removed };
+}

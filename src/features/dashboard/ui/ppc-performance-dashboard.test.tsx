@@ -881,7 +881,10 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" }));
     dialog = screen.getByRole("dialog", { name: "Import week from CSV" });
-    expect(within(dialog).getByRole("note")).toHaveTextContent(/^Already imported .+ \(ProductStats\.csv \+ BusinessReport\.csv\)\. Importing again replaces those numbers; it does not add to them\.$/);
+    // Each box names the file behind the saved numbers, instead of looking empty.
+    expect(within(dialog).getByRole("region", { name: "PPC Report" })).toHaveTextContent(/ProductStats\.csvUploaded .+ · 1 products.*Replace file.*Delete/);
+    expect(within(dialog).getByRole("region", { name: "Business Report" })).toHaveTextContent(/BusinessReport\.csvUploaded .+ · 1 products.*Replace file.*Delete/);
+    expect(within(dialog).getByRole("region", { name: "SB Report" })).toHaveTextContent(/Choose file$/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Close import" }));
 
     const productsPanel = screen.getByRole("heading", { name: "Products" }).closest("aside")!;
@@ -907,7 +910,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     dialog = screen.getByRole("dialog", { name: "Import week from CSV" });
     expect(within(dialog).getByLabelText("Apply to week")).toHaveValue("2026-08-26");
     fireEvent.change(within(dialog).getByLabelText("Apply to week"), { target: { value: "2026-08-19" } });
-    expect(within(dialog).queryByRole("note")).toBeNull();
+    expect(within(dialog).queryByText("Replace file")).toBeNull();
     await choose(dialog, "PPC Report", csv("ProductStats.csv", "Type,ASIN,Impressions,Clicks,Orders,Units,Sales,Spent\nProducts,B012345679,500,10,2,2,80.00,77.00"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
     expect(await within(dialog).findByText(/^Completed: 1 products updated for August 19 to August 25\./)).toBeVisible();
@@ -1253,7 +1256,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     Object.defineProperty(laterBulk, "arrayBuffer", { value: async () => laterBytes.buffer });
     fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" }));
     const again = screen.getByRole("dialog", { name: "Import week from CSV" });
-    expect(within(again).getByRole("note")).toHaveTextContent("Importing again replaces those numbers; it does not add to them.");
+    expect(within(again).getByRole("region", { name: "PPC Report" })).toHaveTextContent(/Aug\. 26 - Sep\. 1\.xlsxUploaded .+ · 1 products/);
     const againInput = within(again).getByLabelText("Choose PPC Report CSV");
     fireEvent.change(againInput, { target: { files: [laterBulk] } });
     await waitFor(() => expect(againInput.closest("label")).toHaveAttribute("data-chosen", "true"));
@@ -1314,7 +1317,13 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     await finish(dialog);
     expect(spend()).toBe(40);
 
+    // The Business Report was the last upload, and the PPC and SB files still show as saved.
     dialog = open();
+    expect(within(dialog).getByRole("region", { name: "PPC Report" })).toHaveTextContent(/bulk\.xlsxUploaded/);
+    expect(within(dialog).getByRole("region", { name: "PPC Report" })).toHaveTextContent(/Untargeted has no search terms for this week yet/);
+    expect(within(dialog).getByRole("region", { name: "SB Report" })).toHaveTextContent(/sb\.csvUploaded.+Saved together with the PPC Report/);
+    expect(within(dialog).getByRole("region", { name: "Business Report" })).toHaveTextContent(/BusinessReport\.csvUploaded/);
+    expect(within(dialog).queryByRole("button", { name: /Delete SB Report/ })).toBeNull();
     await choose(dialog, "PPC Report", bulk);
     expect(within(dialog).getByRole("alert")).toHaveTextContent("This will remove Sponsored Brands numbers.");
     // Another week, or adding the SB Report, clears it.
@@ -1333,6 +1342,46 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     await choose(dialog, "PPC Report", bulk);
     expect(within(dialog).queryByRole("alert")).toBeNull();
   }, 45_000);
+
+  it("deletes one report's numbers for a week after confirming and keeps everything else", async () => {
+    vi.mocked(fetch).mockImplementation(async input => String(input).includes("/api/dashboard/performance?")
+      ? { ok: false, status: 502, json: async () => ({ error: "Unavailable." }) } as Response
+      : { ok: true, status: 200, json: async () => ({ products: [{ id: "product-2", name: "Lead Nippers", asin: "B012345679", sku: "LN-01", stageId: "launch", status: "Active" }] }) } as Response);
+    const snapshot = (startDate: string, endDate: string) => ({ metricsRevision: 4, asin: "B012345679", country: "US", startDate, endDate, currency: "USD",
+      metrics: { spend: 35, ppcSales: 120, ppcOrders: 4, ppcUnits: 5, ppcClicks: 32, ppcImpressions: 1000, totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 },
+      freshness: { adsDataAsOf: "Imported bulk.xlsx + sb.csv", salesDataAsOf: "Imported BusinessReport.csv", salesDataThrough: endDate }, warnings: [] });
+    localStorage.setItem(PPC_PERFORMANCE_CACHE_KEY, JSON.stringify({ version: 1, entries: { "US:B012345679:2026-08-26": snapshot("2026-08-26", "2026-09-01"), "US:B012345679:2026-08-19": snapshot("2026-08-19", "2026-08-25") } }));
+    const week = (weekStart: string, endDate: string) => ({ weekStart, endDate, file: "bulk.xlsx", dataAsOf: "2026-09-02T00:00:00.000Z", rows: [], shared: [] });
+    localStorage.setItem(PPC_BULK_UNTARGETED_KEY, JSON.stringify({ version: 1, entries: { "2026-08-26": week("2026-08-26", "2026-09-01"), "2026-08-19": week("2026-08-19", "2026-08-25") } }));
+    const entries = () => JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries;
+    const before = entries()["US:B012345679:2026-08-19"];
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    await screen.findByRole("table", { name: "Six-week performance" });
+    fireEvent.click(screen.getByRole("button", { name: "Import week from CSV files" }));
+    const dialog = screen.getByRole("dialog", { name: "Import week from CSV" });
+    const remove = (slot: string) => fireEvent.click(within(dialog).getByRole("button", { name: `Delete ${slot} numbers for this week` }));
+
+    // Nothing goes without a second click.
+    remove("PPC Report");
+    expect(within(dialog).getByRole("group", { name: "Delete PPC Report numbers" })).toHaveTextContent(/ad numbers, Sponsored Brands and Untargeted terms for August 26 to September 1 from 1 products/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep" }));
+    expect(entries()["US:B012345679:2026-08-26"].metrics.spend).toBe(35);
+
+    remove("PPC Report");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete numbers" }));
+    expect(within(dialog).getByText("PPC Report numbers deleted for August 26 to September 1.")).toBeVisible();
+    expect(entries()["US:B012345679:2026-08-26"]).toMatchObject({ metrics: { spend: 0, ppcSales: 0, ppcOrders: 0, ppcClicks: 0, totalSales: 1250, totalOrders: 9, totalSessions: 80 }, freshness: { adsDataAsOf: "", salesDataAsOf: "Imported BusinessReport.csv" } });
+    expect(Object.keys(JSON.parse(localStorage.getItem(PPC_BULK_UNTARGETED_KEY)!).entries)).toEqual(["2026-08-19"]);
+    expect(within(dialog).getByRole("region", { name: "PPC Report" })).toHaveTextContent(/Choose file$/);
+    expect(within(dialog).getByRole("region", { name: "SB Report" })).toHaveTextContent(/Choose file$/);
+    expect(within(dialog).getByRole("table")).toHaveTextContent("Deleted: bulk.xlsx, Deleted: sb.csv");
+
+    // With the other report gone too, the week has no saved numbers left. The other week was never touched.
+    remove("Business Report");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete numbers" }));
+    expect(entries()["US:B012345679:2026-08-26"]).toBeUndefined();
+    expect(entries()["US:B012345679:2026-08-19"]).toMatchObject(before);
+  }, 30_000);
 
   it("opens Keyword Research as a tab beside Product Discovery and remembers it", async () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);

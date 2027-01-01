@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, parseWeeklyImportHistory, sbAdsByAsin, withWeeklyImportHistoryEntry } from "./weekly-csv-import";
+import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, parseWeeklyImportHistory, sbAdsByAsin, withWeeklyImportHistoryEntry, savedWeekFiles, withoutWeeklyReport } from "./weekly-csv-import";
 import type { AuditAd } from "./ppc-audit";
 
 const ads = { name: "ProductStats.csv", text: `Type,ASIN,Title,SKU,ShortName,Impressions,Clicks,Orders,Units,Sales,Conversion %,Spent,Cost Per Click,Clickthrough Rate %,ACOS %,ROAS
@@ -89,5 +89,26 @@ describe("Sponsored Brands split per product", () => {
 
   it("refuses a report that is not a Purchased product report", () => {
     expect(() => sbAdsByAsin(bulk, [["Campaign Name", "Spend"]], "x.csv")).toThrow("not a Sponsored Brands Purchased product report");
+  });
+});
+
+describe("saved week files", () => {
+  const snapshot = (asin: string, adsDataAsOf: string, salesDataAsOf: string, metrics = {}) => ({ metricsRevision: 4 as const, asin, country: "US" as const, startDate: "2026-08-26", endDate: "2026-09-01", currency: "USD",
+    metrics: { spend: 10, ppcSales: 20, ppcOrders: 1, totalSales: 50, totalOrders: 2, ...metrics }, freshness: { adsDataAsOf, salesDataAsOf, salesDataThrough: "2026-09-01" }, warnings: [] }) as unknown as Parameters<typeof savedWeekFiles>[0][number];
+  const upload = (id: string, importedAt: string, files: string[]) => ({ id, importedAt, weekStart: "2026-08-26", files, products: 1, missing: 0, by: "Ana" });
+
+  it("names the newest file in use, not uploads that were replaced or only logged", () => {
+    const history = [upload("1", "2026-09-02T00:00:00.000Z", ["old.xlsx"]), upload("2", "2026-09-03T00:00:00.000Z", ["new.xlsx + sb.csv"]), upload("3", "2026-09-04T00:00:00.000Z", ["gone.xlsx"])];
+    expect(savedWeekFiles([snapshot("B012345671", "Imported old.xlsx", ""), snapshot("B012345672", "Imported new.xlsx + sb.csv", "")], history, "2026-08-26")).toEqual({
+      ppc: { name: "new.xlsx", products: 2, importedAt: "2026-09-03T00:00:00.000Z", by: "Ana" },
+      sb: { name: "sb.csv", products: 2, importedAt: "2026-09-03T00:00:00.000Z", by: "Ana" },
+    });
+    expect(savedWeekFiles([snapshot("B012345671", "2026-09-02", "2026-09-02")], history, "2026-08-26")).toEqual({});
+  });
+
+  it("leaves Scale Insights numbers alone and keeps a product that still has sales from them", () => {
+    const result = withoutWeeklyReport([snapshot("B012345671", "2026-09-02", "2026-09-02"), snapshot("B012345672", "Imported a.xlsx", "2026-09-02"), snapshot("B012345673", "Imported a.xlsx", "", { totalSales: 0, totalOrders: 0 })], "2026-08-26", "ppc");
+    expect(result.updated.map(item => [item.asin, item.metrics.spend, item.metrics.totalSales])).toEqual([["B012345672", 0, 50]]);
+    expect(result.removed.map(item => item.asin)).toEqual(["B012345673"]);
   });
 });

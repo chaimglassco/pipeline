@@ -28,3 +28,14 @@
 .slot > small { color: #5b6574; font-size: 11px; }
 .picker[data-chosen] { border-style: solid; border-color: #12805c; background: #ecfdf3; }
 .clear { justify-self: start; border: 0; background: none; padding: 0; color: #b42318; font-size: 11px; text-decoration: underline; cursor: pointer; }
+
+.saved { display: flex; align-items: flex-start; gap: 8px; border: 1px solid #a6e0c4; border-radius: 6px; background: #ecfdf3; padding: 8px 10px; color: #0f6b4c; }
+.saved svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.saved div { display: grid; min-width: 0; gap: 2px; }
+.saved strong { color: #25313f; font-size: 12px; overflow-wrap: anywhere; }
+.saved small { color: #5b6574; font-size: 11px; }
+.confirm { display: grid; gap: 8px; border: 1px solid #f3b8b2; border-radius: 6px; background: #fef3f2; padding: 8px 10px; }
+.confirm p { margin: 0; color: #7a271a; font-size: 12px; }
+.confirm div { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm button { border: 1px solid #b8c2d1; border-radius: 6px; background: #fff; padding: 5px 10px; color: #25313f; font-size: 12px; font-weight: 600; cursor: pointer; }
+.confirm button:first-child { border-color: #b42318; background: #b42318; color: #fff; }
