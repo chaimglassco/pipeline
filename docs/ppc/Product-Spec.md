@@ -421,3 +421,7 @@ Keyword Target follows the supplied layout: filters, portfolio metrics, Exact/Ph
 ## Amazon product details export (2026-11-15)
 
 The Products panel header has a download button that exports the currently visible products (after search and tag filters) to an Excel file. Each row holds ASIN, SKU, dashboard product name, Amazon title, price, bullets, description, image links and an export status. Details come from Scale Insights' product metadata for US listings; any field Scale Insights does not provide stays blank and is named in the status column rather than guessed.
+
+## 2027-01-01 — Dashboard cards removed
+
+Removed Campaign Week-over-Week Comparison, Untargeted Sales Opportunities and Search Query Performance (SQP) cards from the product dashboard. Untargeted Sales Opportunities now opens from an Untargeted button beside Targets: it shows the saved report for the product and week, requests one only when none is saved, and has its own Refresh. Saved data, its shared stores and the API routes are kept. Saved search term reports still fill in PPC clicks for weeks whose own numbers lack them. Refresh Data now requests weekly performance only.

@@ -18,7 +18,7 @@ function payload() {
 describe("UntargetedSalesOpportunities", () => {
   afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it("loads with shared Refresh Data, shows converting matches, and filters without another request", async () => {
+  it("loads when refreshed, shows converting matches, and filters without another request", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => { void url; void options; return { ok: true, status: 200, json: async () => ({ opportunities: payload() }) }; });
@@ -28,7 +28,7 @@ describe("UntargetedSalesOpportunities", () => {
     const region = screen.getByRole("region", { name: "Untargeted Sales Opportunities" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(within(region).queryByRole("button", { name: "Load Opportunities" })).not.toBeInTheDocument();
-    expect(within(region).getByText(/loads with Refresh Data/i)).toBeVisible();
+    expect(within(region).getByText(/No saved report for this product and week/i)).toBeVisible();
     view.rerender(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={1} onPpcClicksLoaded={onPpcClicksLoaded} />);
     expect(within(region).queryByLabelText("Reporting week")).not.toBeInTheDocument();
     const table = await within(region).findByRole("table", { name: "Untargeted sales opportunities" });

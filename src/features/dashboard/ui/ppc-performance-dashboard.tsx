@@ -8,13 +8,12 @@ import { readAuditFile } from "../data/ppc-audit-files";
 import { ProductDiscovery } from "./product-discovery";
 import { adSalesSettledOn, bulkAdsToProductStatsCsv, importWeeklyPerformanceCsv, isSbPurchasedProductReport, sbAdsByAsin, parseWeeklyImportHistory, PPC_WEEKLY_IMPORT_HISTORY_KEY, weeksWithSponsoredBrands, withWeeklyImportHistoryEntry, type WeeklyImportHistoryEntry } from "../domain/weekly-csv-import";
 import { WeeklyImportDialog, type WeeklyImportOutcome, type WeeklyImportProgress } from "./weekly-import-dialog";
-import { SearchQueryPerformance } from "./search-query-performance";
 import { TermHistoryPanel } from "./term-history-panel";
 
 import Image from "next/image";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Bold, CalendarDays, Check, CheckCircle2, Clock3,
-  FileText, Flag, GitCompareArrows, Italic, KeyRound, LayoutDashboard, Underline, List, ListOrdered, Megaphone, Package, Plus, RefreshCw, Search, Table2, Target, Trash2, X,
+  Crosshair, FileText, Flag, GitCompareArrows, Italic, KeyRound, LayoutDashboard, Underline, List, ListOrdered, Megaphone, Package, Plus, RefreshCw, Search, Table2, Target, Trash2, X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { withPpcBasePath } from "@/lib/glassco-apps";
@@ -30,15 +29,13 @@ import {
   parseDashboardCatalogStore, reorderVisibleProducts, type DashboardCatalogProduct, type DashboardCatalogStore, type ManagedDashboardProduct,
 } from "../domain/ppc-dashboard-catalog";
 import { CopyIdentifierButton, ProductPortfolioPanel, type ProductFormValue } from "./product-portfolio-panel";
-import { CampaignWeeklyComparison } from "./campaign-weekly-comparison";
 import { UntargetedSalesOpportunities, type OpportunityPpcClickTotal } from "./untargeted-sales-opportunities";
 import { PerformanceOverviewDashboard } from "./performance-overview-dashboard";
 import { AccountCampaignCompare } from "./account-campaign-compare";
 import { WeeklyPerformanceTable, type WeeklyTableColumn } from "./weekly-performance-table";
 import { dashboardStorage, type SharedSaveStatus } from "../state/shared-dashboard-client";
 import { ACCOUNT_CAMPAIGN_SNAPSHOT_STORAGE_KEY } from "../domain/account-campaign-compare";
-import { PPC_CAMPAIGN_CSV_CACHE_KEY } from "../domain/campaign-comparison-csv";
-import { PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY, PPC_OPPORTUNITY_HISTORY_CACHE_KEY } from "../domain/untargeted-sales-opportunities";
+import { parseUntargetedOpportunityCache, PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY, untargetedOpportunityCacheKey } from "../domain/untargeted-sales-opportunities";
 import type { ScaleInsightsWeeklyPerformance } from "../data/scale-insights-performance";
 import { PPC_PERFORMANCE_CACHE_KEY, parsePerformanceCache, parsePerformanceSnapshot, performanceCacheKey, performanceSnapshotNeedsMetricsUpgrade, type PerformanceCache } from "../domain/ppc-performance-cache";
 import { PPC_WORKSPACE_SELECTION_KEY, includeCurrentReportingMonth, parsePpcWorkspaceSelection, serializePpcWorkspaceSelection } from "../domain/ppc-workspace-selection";
@@ -336,7 +333,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [periodsCollapsed, setPeriodsCollapsed] = useState(false);
   const [manualEditorOpen,setManualEditorOpen]=useState(false);
   const [goalHistoryOpen, setGoalHistoryOpen] = useState(false);
-  const [planningPopup, setPlanningPopup] = useState<"" | "goals" | "actions" | "summary" | "str" | "targets" | "campaigns">("");
+  const [planningPopup, setPlanningPopup] = useState<"" | "goals" | "actions" | "summary" | "str" | "targets" | "untargeted" | "campaigns">("");
   const [budgetHistoryView, setBudgetHistoryView] = useState({ key: "", page: 1 });
   const [monthPickerYear, setMonthPickerYear] = useState(Number(initialToday.slice(0, 4)));
   const currentWeekStart = initialWeekStart;
@@ -344,7 +341,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [saveNotice, setSaveNotice] = useState("");
   const [performanceLoad, setPerformanceLoad] = useState<PerformanceLoadState>({ key: "", status: "idle", message: "", warnings: [] });
   const [performanceRefresh, setPerformanceRefresh] = useState(0);
-  const [opportunityRefresh, setOpportunityRefresh] = useState({ key: "", version: 0 });
+  const [untargetedRefresh, setUntargetedRefresh] = useState(0);
   const [opportunityPpcClicks, setOpportunityPpcClicks] = useState<Record<string, number>>({});
   const [performanceCache, setPerformanceCache] = useState<PerformanceCache>({});
   const cacheRef = useRef<PerformanceCache>({});
@@ -400,6 +397,9 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       setReports(parsePpcDashboardStore(dashboardStorage().getItem(PPC_DASHBOARD_STORAGE_KEY)).reports);
       setCatalog(storedCatalog);
       cacheRef.current = parsePerformanceCache(dashboardStorage().getItem(PPC_PERFORMANCE_CACHE_KEY));
+      // Saved search term reports still supply PPC clicks for weeks whose own numbers lack them.
+      setOpportunityPpcClicks(Object.fromEntries(Object.values(parseUntargetedOpportunityCache(dashboardStorage().getItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY)))
+        .flatMap(saved => saved.ppcClicks == null ? [] : [[performanceCacheKey(saved.asin, saved.period.startDate), saved.ppcClicks]])));
       setPerformanceCache(cacheRef.current);
       setCacheReady(true);
     }, 0);
@@ -605,6 +605,12 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     setImportHistory(Object.values(history));
     progress({ percent: 100, label: "Completed" });
     return { products: snapshots.length, missing: missing.length, warning, notice: [...sbNotes, notice].filter(Boolean).join(" ") };
+  };
+  // Opens the saved report for this product and week; only a week without one is requested from Scale Insights.
+  const openUntargeted = () => {
+    const saved = parseUntargetedOpportunityCache(dashboardStorage().getItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY));
+    setUntargetedRefresh(saved[untargetedOpportunityCacheKey("US", selectedAsin, activeWeekStart)] ? 0 : 1);
+    setPlanningPopup("untargeted");
   };
   const openImport = () => {
     setImportHistory(Object.values(parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY))).sort((a, b) => b.importedAt.localeCompare(a.importedAt)));
@@ -956,7 +962,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
             <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("actions")}><ListOrdered aria-hidden="true" />Action items<span>{report.actions.length}</span></button>
             <button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("summary")}><FileText aria-hidden="true" />Summary</button>
           </div>
-          <div className={ws.saveArea}><button type="button" className={ws.secondaryButton} disabled={!canEdit} onClick={()=>setManualEditorOpen(true)}>{manualMode ? "Edit manual metrics" : "Enter metrics"}</button><button type="button" className={ws.secondaryButton} aria-label="Refresh Data" disabled={(!manualMode && displayedPerformanceLoad.status === "loading") || !selectedAsin} onClick={() => { refreshRequest.current = snapshotKey; setPerformanceRefresh(value => value + 1); setOpportunityRefresh(current => ({ key: snapshotKey, version: current.version + 1 })); }}><RefreshCw aria-hidden="true" />Refresh Data</button><small className={saveNotice || sharedSaveStatus?.error || sharedSaveStatus?.recoveryError ? ws.unsaved : ws.saved}>{saveMessage}</small></div>
+          <div className={ws.saveArea}><button type="button" className={ws.secondaryButton} disabled={!canEdit} onClick={()=>setManualEditorOpen(true)}>{manualMode ? "Edit manual metrics" : "Enter metrics"}</button><button type="button" className={ws.secondaryButton} aria-label="Refresh Data" disabled={(!manualMode && displayedPerformanceLoad.status === "loading") || !selectedAsin} onClick={() => { refreshRequest.current = snapshotKey; setPerformanceRefresh(value => value + 1); }}><RefreshCw aria-hidden="true" />Refresh Data</button><small className={saveNotice || sharedSaveStatus?.error || sharedSaveStatus?.recoveryError ? ws.unsaved : ws.saved}>{saveMessage}</small></div>
         </header>
 
         <div className={ws.workspaceScroll}><div className={ws.workspaceCanvas}>
@@ -982,10 +988,13 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           {(visible => <div className={visible ? ws.performanceSync : "sr-only"}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}{visible ? null : displayedPerformanceLoad.warnings.map(warning => <span key={warning}>{warning}</span>)}</div>)(displayedPerformanceLoad.status === "error" || !!displayedPerformanceLoad.authorizationUrl)}
 
           <section ref={weeklyTableRef} className={`${ws.card} ${ws.performanceCard} ${ws.weeklyTableCard}`} aria-labelledby="weekly-table-heading">
-            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("campaigns")}><Megaphone aria-hidden="true" />Campaigns</button></div> : null}</div>
+            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={openUntargeted}><Crosshair aria-hidden="true" />Untargeted</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("campaigns")}><Megaphone aria-hidden="true" />Campaigns</button></div> : null}</div>
             <WeeklyPerformanceTable columns={performanceColumns} selectedWeekStart={activeWeekStart} importedLocked={importedMetricsLocked} onChange={patchReport} />
           </section>
 
+          {planningPopup === "untargeted" ? <div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label="Untargeted Sales Opportunities" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" autoFocus className={ws.planningPopupClose} aria-label="Close Untargeted Sales Opportunities" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
+            <UntargetedSalesOpportunities asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={untargetedRefresh} onRefresh={() => setUntargetedRefresh(value => value + 1)} onPpcClicksLoaded={receiveOpportunityPpcClicks} />
+          </div></div> : null}
           {planningPopup === "str" || planningPopup === "targets" || planningPopup === "campaigns" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
 
           <div className={planningPopup === "summary" ? ws.planningPopupBackdrop : ws.planningPopupHidden} role="dialog" aria-modal="true" aria-label="Weekly Summary" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" className={ws.planningPopupClose} aria-label="Close Weekly Summary" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
@@ -995,9 +1004,6 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           </SummaryColumns>
           </div></div>
 
-          <CampaignWeeklyComparison key={`campaign-${remoteSync?.keys.includes(PPC_CAMPAIGN_CSV_CACHE_KEY) ? remoteSync.version : 0}`} asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={performanceRefresh} />
-          <UntargetedSalesOpportunities key={`opportunity-${remoteSync?.keys.some(key => key === PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY || key === PPC_OPPORTUNITY_HISTORY_CACHE_KEY) ? remoteSync.version : 0}`} asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={opportunityRefresh.key === snapshotKey ? opportunityRefresh.version : 0} onPpcClicksLoaded={receiveOpportunityPpcClicks} />
-          <SearchQueryPerformance asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={opportunityRefresh.key === snapshotKey ? opportunityRefresh.version : 0} />
 
         </div></div>
       </>}

@@ -631,3 +631,7 @@ Validation: all 90 test files passed (517 tests passed, 6 skipped). Final lint, 
 ## 2026-11-15 — Amazon product details export
 
 Added an Excel export of the visible Products list with ASIN, SKU, title, price, bullets, description and image links from Scale Insights product metadata. Missing provider fields stay blank and are listed in an export status column. Parser, workbook and panel tests pass (640 tests, 6 skipped), with lint, typecheck and the production build. A signed-in export against live Scale Insights data has not been verified; the real metadata field names are logged on first use.
+
+## 2027-01-01 — Dashboard cards removed
+
+Removed Campaign Week-over-Week Comparison, Untargeted Sales Opportunities and Search Query Performance (SQP) cards from the product dashboard. Untargeted Sales Opportunities now opens from an Untargeted button beside Targets: it shows the saved report for the product and week, requests one only when none is saved, and has its own Refresh. Saved data, its shared stores and the API routes are kept. Saved search term reports still fill in PPC clicks for weeks whose own numbers lack them. Refresh Data now requests weekly performance only.

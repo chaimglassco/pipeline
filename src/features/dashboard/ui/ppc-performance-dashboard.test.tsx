@@ -1,3 +1,4 @@
+import { PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY } from "../domain/untargeted-sales-opportunities";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workbook } from "exceljs";
@@ -199,6 +200,47 @@ describe("PpcPerformanceDashboard", () => {
     expect(within(table).getByRole("row", { name: /^Clicks/ })).toHaveTextContent("—");
     expect(within(table).getByRole("row", { name: /^Clicks/ })).not.toHaveTextContent(/\d/);
   }, 15_000);
+  it("leaves out the removed report cards but keeps the PPC clicks their saved reports supplied", async () => {
+    localStorage.setItem(PPC_PERFORMANCE_CACHE_KEY, JSON.stringify({ version: 1, entries: { "US:B012345678:2026-08-26": {
+      metricsRevision: 4, asin: "B012345678", country: "US", startDate: "2026-08-26", endDate: "2026-09-01", currency: "USD",
+      metrics: { spend: 82, ppcSales: 482, ppcOrders: 23, totalSales: 1317, totalOrders: 59 },
+      freshness: { adsDataAsOf: "ads", salesDataAsOf: "sales", salesDataThrough: "2026-09-01" }, warnings: [],
+    } } }));
+    localStorage.setItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY, JSON.stringify({ version: 1, entries: { "US:B012345678:2026-08-26": {
+      asin: "B012345678", country: "US", currency: "USD", dataState: "Final", ppcClicks: 137, period: { startDate: "2026-08-26", endDate: "2026-09-01" },
+      freshness: { searchDataAsOf: "2026-09-02", coverageDataAsOf: "2026-09-02" }, opportunities: [], warnings: [],
+    } } }));
+    render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
+    const table = await screen.findByRole("table", { name: "Six-week performance" });
+    await waitFor(() => expect(within(table).getByRole("row", { name: /^Clicks/ })).toHaveTextContent("137"));
+    expect(screen.queryByText(/Campaign Week-over-Week Comparison|Untargeted Sales Opportunities|Search Query Performance/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Data" }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes("/api/dashboard/performance?"))).toBe(true));
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => /opportunities|search-query|sqp/i.test(String(input)))).toHaveLength(0);
+
+    // The untargeted report opens from its own button; a saved week needs no request until Refresh is pressed.
+    const heading = screen.getByRole("heading", { name: "Six-Week Metrics" }).parentElement!;
+    expect(within(heading).getAllByRole("button").map(button => button.textContent)).toEqual(["STR", "Targets", "Untargeted", "Campaigns"]);
+    const requests = () => vi.mocked(fetch).mock.calls.map(([input]) => String(input)).filter(url => url.includes("/api/dashboard/untargeted-opportunities?"));
+    fireEvent.click(within(heading).getByRole("button", { name: "Untargeted" }));
+    let popup = screen.getByRole("dialog", { name: "Untargeted Sales Opportunities" });
+    expect(within(popup).getByText("Matched opportunities")).toBeVisible();
+    expect(requests()).toHaveLength(0);
+    fireEvent.click(within(popup).getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Untargeted Sales Opportunities" })).toBeNull());
+
+    // Without a saved report, opening the pop-up requests it once.
+    localStorage.removeItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY);
+    fireEvent.click(within(heading).getByRole("button", { name: "Untargeted" }));
+    popup = screen.getByRole("dialog", { name: "Untargeted Sales Opportunities" });
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    expect(requests()[1]).toContain("weekStart=2026-08-26");
+    fireEvent.click(within(popup).getByRole("button", { name: "Close Untargeted Sales Opportunities" }));
+    expect(screen.queryByRole("dialog", { name: "Untargeted Sales Opportunities" })).toBeNull();
+  }, 15_000);
+
   it("loads a Pipeline product and automatically saves the selected weekly report", async () => {
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
 
@@ -893,7 +935,7 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     render(<PpcPerformanceDashboard initialToday="2026-08-28" />);
     expect(await screen.findByRole("heading", { name: "Glass Cleaner" })).toBeVisible();
     const openers = screen.getAllByRole("button").filter(button => button.getAttribute("aria-haspopup") === "dialog");
-    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets", "Campaigns"]);
+    expect(openers.map(button => button.textContent)).toEqual(["Goals0", "Action items0", "Summary", "STR", "Targets", "Untargeted", "Campaigns"]);
     for (const [index, name] of ["Strategic Goals", "Action Items", "Weekly Summary"].entries()) {
       const panel = screen.getByRole("dialog", { name });
       expect(panel.className).toMatch(/planningPopupHidden/);

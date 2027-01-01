@@ -102,7 +102,7 @@ function copyTermForScaleInsights(term: string) {
   void navigator.clipboard.writeText(term).catch(() => undefined);
 }
 
-export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, refreshVersion, onPpcClicksLoaded }: { asin: string; country?: string; weekStart: string; refreshVersion: number; onPpcClicksLoaded?: (total: OpportunityPpcClickTotal) => void }) {
+export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, refreshVersion, onRefresh, onPpcClicksLoaded }: { asin: string; country?: string; weekStart: string; refreshVersion: number; onRefresh?: () => void; onPpcClicksLoaded?: (total: OpportunityPpcClickTotal) => void }) {
   const reportKey = untargetedOpportunityCacheKey(country, asin, weekStart);
   const selectionKey = `${reportKey}:${refreshVersion}`;
   const cacheRef = useRef<UntargetedOpportunityCache | null>(null);
@@ -126,14 +126,16 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
     if (!asin) return;
     const controller = new AbortController();
     const cached = (cacheRef.current ?? {})[reportKey];
-    const handledRefresh = handledRefreshes.current.get(reportKey) ?? 0;
+    const handled = handledRefreshes.current;
+    const handledRefresh = handled.get(reportKey) ?? 0;
     if (refreshVersion <= handledRefresh) {
       setLoadState(cached
         ? { key: reportKey, status: "ready", message: "", report: cached }
-        : { key: reportKey, status: "idle", message: "This report loads with Refresh Data and reuses the latest saved result for this product and week." });
+        : { key: reportKey, status: "idle", message: "No saved report for this product and week. Use Refresh to load it." });
       return () => controller.abort();
     }
-    handledRefreshes.current.set(reportKey, refreshVersion);
+    handled.set(reportKey, refreshVersion);
+    let settled = false;
     setShowAll(false);
     setLoadState({ key: reportKey, status: "loading", message: "Finding converting PPC search terms and their primary source campaigns…", report: cached });
     const query = new URLSearchParams({ asin, country, weekStart });
@@ -142,6 +144,7 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
     }).then(async response => {
       const value: unknown = await response.json();
       if (controller.signal.aborted) return;
+      settled = true;
       if (response.status === 409 && value && typeof value === "object") {
         const candidate = value as { authorizationRequired?: unknown; authorizationUrl?: unknown };
         if (candidate.authorizationRequired === true && typeof candidate.authorizationUrl === "string") {
@@ -173,16 +176,21 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
       setLoadState({ key: reportKey, status: "ready", message: "", report });
     }).catch(error => {
       if (controller.signal.aborted || (error as Error).name === "AbortError") return;
+      settled = true;
       setLoadState({ key: reportKey, status: "error", message: error instanceof Error ? error.message : "Untargeted sales opportunities are temporarily unavailable.", requestId: (error as Error & { requestId?: string }).requestId, report: cached });
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      // An interrupted request was not answered, so the same refresh may run again.
+      if (!settled) handled.set(reportKey, handledRefresh);
+    };
   }, [asin, country, refreshVersion, reportKey, weekStart]);
 
   const displayedState: LoadState = !asin
     ? { key: reportKey, status: "idle", message: "Add an ASIN to check untargeted sales opportunities." }
     : loadState.key === reportKey
       ? loadState
-      : { key: reportKey, status: "idle", message: "This report loads with Refresh Data and reuses the latest saved result for this product and week." };
+      : { key: reportKey, status: "idle", message: "No saved report for this product and week. Use Refresh to load it." };
   const report = displayedState.report;
   useEffect(() => {
     if (report?.ppcClicks == null) return;
@@ -261,13 +269,14 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
     <header className={styles.comparisonHeader}>
       <div><h3 id="untargeted-opportunities-heading"><Target aria-hidden="true" />Untargeted Sales Opportunities</h3><p>PPC search terms and product ASINs with at least one attributed order and no exact PPC target.</p></div>
       {report ? <span className={report.dataState === "Partial" ? styles.partialBadge : styles.finalBadge}>{report.dataState}</span> : null}
+      {onRefresh ? <button type="button" className={ws.secondaryButton} disabled={!asin || displayedState.status === "loading"} onClick={onRefresh}><RefreshCw aria-hidden="true" />Refresh</button> : null}
     </header>
 
     {displayedState.status === "idle" ? <div className={styles.stateMessage}><span>{displayedState.message}</span></div> : null}
     {displayedState.status === "loading" ? <div className={styles.stateMessage} role="status"><RefreshCw className={styles.loadingIcon} aria-hidden="true" /><span>{displayedState.message}</span></div> : null}
     {displayedState.status === "authorization" ? <div className={styles.stateMessage}><span>{displayedState.message}</span><a href={displayedState.authorizationUrl}>Connect Scale Insights</a></div> : null}
     {displayedState.status === "unsupported" ? <div className={`${styles.stateMessage} ${styles.capabilityState}`} role="status"><span className={styles.errorCopy}><strong>Opportunity reporting is unavailable</strong><span>{displayedState.message}</span>{displayedState.requestId ? <small>Reference ID: {displayedState.requestId}</small> : null}</span></div> : null}
-    {displayedState.status === "error" ? <div className={`${styles.stateMessage} ${styles.errorState}`} role="alert"><span className={styles.errorCopy}><strong>Opportunities could not be loaded</strong><span>{displayedState.message} Use Refresh Data to try again.</span>{displayedState.requestId ? <small>Reference ID: {displayedState.requestId}</small> : null}</span></div> : null}
+    {displayedState.status === "error" ? <div className={`${styles.stateMessage} ${styles.errorState}`} role="alert"><span className={styles.errorCopy}><strong>Opportunities could not be loaded</strong><span>{displayedState.message} Use Refresh to try again.</span>{displayedState.requestId ? <small>Reference ID: {displayedState.requestId}</small> : null}</span></div> : null}
 
     {report ? <>
       <div className={styles.opportunityMeta}><span><small>Reporting period</small><strong>{formatDate(report.period.startDate)} – {formatDate(report.period.endDate)}</strong></span><span><small>Matched opportunities</small><strong>{report.opportunities.length}</strong></span><small>Orders ≥ 1 and explicitly not exact-targeted.</small></div>
