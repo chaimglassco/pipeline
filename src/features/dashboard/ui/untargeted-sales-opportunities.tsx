@@ -171,8 +171,8 @@ export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { as
   return <section className={`${ws.card} ${styles.comparisonCard}`} aria-labelledby="untargeted-opportunities-heading">
     <header className={styles.comparisonHeader}>
       <div><h3 id="untargeted-opportunities-heading"><Target aria-hidden="true" />Untargeted Sales Opportunities</h3><p>Sponsored Products search terms and product ASINs with at least one order and no active exact target, from the Amazon bulk file.</p></div>
-      {report ? <span className={report.partial ? styles.partialBadge : styles.finalBadge}>{report.partial ? "Partial" : "Final"}</span> : null}
-      {onImport ? <button type="button" className={ws.secondaryButton} onClick={onImport}><FileUp aria-hidden="true" />Import bulk file</button> : null}
+      <div className={styles.headerActions}>{report ? <span className={report.partial ? styles.partialBadge : styles.finalBadge}>{report.partial ? "Partial" : "Final"}</span> : null}
+      {onImport ? <button type="button" className={ws.secondaryButton} onClick={onImport}><FileUp aria-hidden="true" />Import bulk file</button> : null}</div>
     </header>
 
     {!report ? <div className={styles.stateMessage}><span>{asin ? `No bulk file search terms are saved for the week of ${formatDate(weekStart)}. Import that week's Amazon bulk file (.xlsx) to fill this report. Weeks imported before this report used bulk files need importing once more.` : "Add an ASIN to check untargeted sales opportunities."}</span></div> : null}

@@ -1,5 +1,8 @@
 .comparisonCard { display: flex; flex-direction: column; gap: 16px; }
 .comparisonHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+/* The badge and button stay whole on one line; the description beside them wraps instead. */
+.headerActions { display: flex; flex: none; align-items: center; gap: 10px; white-space: nowrap; }
+.headerActions svg { flex: none; }
 .comparisonHeader h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .comparisonHeader h3 svg { width: 18px; height: 18px; }
 .comparisonHeader p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
