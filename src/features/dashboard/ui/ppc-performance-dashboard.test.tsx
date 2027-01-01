@@ -1,3 +1,4 @@
+import { PPC_BULK_UNTARGETED_KEY } from "../domain/bulk-untargeted-sales";
 import { PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY } from "../domain/untargeted-sales-opportunities";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -218,27 +219,18 @@ describe("PpcPerformanceDashboard", () => {
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes("/api/dashboard/performance?"))).toBe(true));
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => /opportunities|search-query|sqp/i.test(String(input)))).toHaveLength(0);
 
-    // The untargeted report opens from its own button; a saved week needs no request until Refresh is pressed.
+    // The untargeted report reads imported bulk files only; an older Scale Insights report is not shown and nothing is requested.
     const heading = screen.getByRole("heading", { name: "Six-Week Metrics" }).parentElement!;
     expect(within(heading).getAllByRole("button").map(button => button.textContent)).toEqual(["STR", "Targets", "Untargeted", "Campaigns"]);
-    const requests = () => vi.mocked(fetch).mock.calls.map(([input]) => String(input)).filter(url => url.includes("/api/dashboard/untargeted-opportunities?"));
-    fireEvent.click(within(heading).getByRole("button", { name: "Untargeted" }));
-    let popup = screen.getByRole("dialog", { name: "Untargeted Sales Opportunities" });
-    expect(within(popup).getByText("Matched opportunities")).toBeVisible();
-    expect(requests()).toHaveLength(0);
-    fireEvent.click(within(popup).getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(requests()).toHaveLength(1));
+    const openPopup = () => { fireEvent.click(within(heading).getByRole("button", { name: "Untargeted" })); return screen.getByRole("dialog", { name: "Untargeted Sales Opportunities" }); };
+    const requests = vi.mocked(fetch).mock.calls.length;
+    expect(within(openPopup()).getByText(/No bulk file search terms are saved/)).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Untargeted Sales Opportunities" })).toBeNull());
-
-    // Without a saved report, opening the pop-up requests it once.
-    localStorage.removeItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY);
-    fireEvent.click(within(heading).getByRole("button", { name: "Untargeted" }));
-    popup = screen.getByRole("dialog", { name: "Untargeted Sales Opportunities" });
-    await waitFor(() => expect(requests()).toHaveLength(2));
-    expect(requests()[1]).toContain("weekStart=2026-08-26");
-    fireEvent.click(within(popup).getByRole("button", { name: "Close Untargeted Sales Opportunities" }));
+    fireEvent.click(within(openPopup()).getByRole("button", { name: "Import bulk file" }));
     expect(screen.queryByRole("dialog", { name: "Untargeted Sales Opportunities" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Import week from CSV" })).toBeVisible();
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(requests);
   }, 15_000);
 
   it("loads a Pipeline product and automatically saves the selected weekly report", async () => {
@@ -1206,6 +1198,11 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     workbook.addWorksheet("Sponsored Display Campaigns").addRows([header,
       ["Sponsored Display", "Product Ad", "3", "Nippers - Display", "LN-01", "B012345679", 100, 2, 1.5, 0, 0, 0],
     ]);
+    workbook.addWorksheet("SP Search Term Report").addRows([
+      ["Product", "Campaign ID", "Campaign Name (Informational only)", "Match Type", "Customer Search Term", "Impressions", "Clicks", "Spend", "Sales", "Orders", "Units"],
+      ["Sponsored Products", "1", "Nippers - Exact", "Broad", "lead nippers", 400, 20, 20.5, 90, 3, 4],
+      ["Sponsored Products", "1", "Nippers - Exact", "Broad", "no sale", 400, 10, 13, 0, 0, 0],
+    ]);
     const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
     // Stamp the workbook as generated on Aug 29, 2026 at 10:00 UTC: three days into a week that settles on Sep 9.
     const zip = new DataView(bytes.buffer);
@@ -1242,6 +1239,9 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     expect(saved.metrics).toMatchObject({ spend: 35, ppcSales: 120, ppcOrders: 4, ppcUnits: 5, ppcClicks: 32, ppcImpressions: 1000, totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 });
     expect(JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345678:2026-08-26"]).toBeUndefined();
 
+    const untargeted = () => JSON.parse(localStorage.getItem(PPC_BULK_UNTARGETED_KEY)!).entries["2026-08-26"];
+    expect(untargeted()).toMatchObject({ file: "Aug. 26 - Sep. 1.xlsx", endDate: "2026-09-01", dataAsOf: "2026-08-29T10:00:00.000Z", rows: [{ asin: "B012345679", term: "lead nippers", clicks: 20, spend: 20.5, sales: 90, orders: 3 }] });
+
     // Uploading a newer bulk file for the same unfinished week replaces the ad numbers; it never adds to the earlier upload.
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     const later = new Workbook();
@@ -1262,6 +1262,9 @@ it("refreshes every product at once so switching products needs no new Scale Ins
     const replaced = JSON.parse(localStorage.getItem(PPC_PERFORMANCE_CACHE_KEY)!).entries["US:B012345679:2026-08-26"].metrics;
     expect(replaced).toMatchObject({ spend: 50, ppcSales: 200, ppcOrders: 7, ppcUnits: 8, ppcClicks: 40, ppcImpressions: 1500 });
     expect(replaced.spend).not.toBe(85);
+    // That file had no search term sheet, so the saved Untargeted report stays and the user is told.
+    expect(untargeted().file).toBe("Aug. 26 - Sep. 1.xlsx");
+    expect(within(again).getByText(/no Sponsored Products search terms, so Untargeted was not updated/)).toBeVisible();
     // The Business Report was left out this time, so its totals stay as last uploaded.
     expect(replaced).toMatchObject({ totalSales: 1250, totalOrders: 9, totalUnits: 9, totalSessions: 80 });
   }, 45_000);

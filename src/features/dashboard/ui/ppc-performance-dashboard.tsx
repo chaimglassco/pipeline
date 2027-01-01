@@ -30,13 +30,14 @@ import {
   parseDashboardCatalogStore, reorderVisibleProducts, type DashboardCatalogProduct, type DashboardCatalogStore, type ManagedDashboardProduct,
 } from "../domain/ppc-dashboard-catalog";
 import { CopyIdentifierButton, ProductPortfolioPanel, type ProductFormValue } from "./product-portfolio-panel";
-import { UntargetedSalesOpportunities, type OpportunityPpcClickTotal } from "./untargeted-sales-opportunities";
+import { UntargetedSalesOpportunities } from "./untargeted-sales-opportunities";
 import { PerformanceOverviewDashboard } from "./performance-overview-dashboard";
 import { AccountCampaignCompare } from "./account-campaign-compare";
 import { WeeklyPerformanceTable, type WeeklyTableColumn } from "./weekly-performance-table";
 import { dashboardStorage, type SharedSaveStatus } from "../state/shared-dashboard-client";
 import { ACCOUNT_CAMPAIGN_SNAPSHOT_STORAGE_KEY } from "../domain/account-campaign-compare";
-import { parseUntargetedOpportunityCache, PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY, untargetedOpportunityCacheKey } from "../domain/untargeted-sales-opportunities";
+import { parseUntargetedOpportunityCache, PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY } from "../domain/untargeted-sales-opportunities";
+import { parseBulkUntargetedStore, PPC_BULK_UNTARGETED_KEY, untargetedSalesFromBulk, withBulkUntargetedWeek, type BulkUntargetedWeek } from "../domain/bulk-untargeted-sales";
 import type { ScaleInsightsWeeklyPerformance } from "../data/scale-insights-performance";
 import { PPC_PERFORMANCE_CACHE_KEY, parsePerformanceCache, parsePerformanceSnapshot, performanceCacheKey, performanceSnapshotNeedsMetricsUpgrade, type PerformanceCache } from "../domain/ppc-performance-cache";
 import { PPC_WORKSPACE_SELECTION_KEY, includeCurrentReportingMonth, parsePpcWorkspaceSelection, serializePpcWorkspaceSelection } from "../domain/ppc-workspace-selection";
@@ -342,7 +343,6 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [saveNotice, setSaveNotice] = useState("");
   const [performanceLoad, setPerformanceLoad] = useState<PerformanceLoadState>({ key: "", status: "idle", message: "", warnings: [] });
   const [performanceRefresh, setPerformanceRefresh] = useState(0);
-  const [untargetedRefresh, setUntargetedRefresh] = useState(0);
   const [opportunityPpcClicks, setOpportunityPpcClicks] = useState<Record<string, number>>({});
   const [performanceCache, setPerformanceCache] = useState<PerformanceCache>({});
   const cacheRef = useRef<PerformanceCache>({});
@@ -354,10 +354,6 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
   const [cacheReady, setCacheReady] = useState(false);
   const [selectionReady, setSelectionReady] = useState(false);
 
-  const receiveOpportunityPpcClicks = useCallback((total: OpportunityPpcClickTotal) => {
-    const key = performanceCacheKey(total.asin, total.weekStart);
-    setOpportunityPpcClicks(current => current[key] === total.ppcClicks ? current : { ...current, [key]: total.ppcClicks });
-  }, []);
 
   const loadProducts = useCallback(async (signal?: AbortSignal) => {
     setProductsLoading(true);
@@ -560,7 +556,8 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     let notice = "";
     // Sponsored Brands needs the bulk file's SB campaigns and the SB report's per-product sales together.
     let sbRows: string[][] | undefined;
-    const sbNotes: string[] = [];
+    const importNotes: string[] = [];
+    let untargeted: BulkUntargetedWeek | undefined;
     if (sbReport) {
       await step(5, `Reading ${sbReport.name}…`);
       sbRows = (await readAuditFile(sbReport)).map(sheet => sheet.rows).find(isSbPurchasedProductReport);
@@ -575,12 +572,15 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
       if (bulk.kind !== "ppc") throw new Error(`${file.name} is not an Amazon bulk file.`);
       // A renamed file carries no dates; then the chosen week is trusted.
       if (bulk.period && (bulk.period.start !== weekStart || bulk.period.end > addDaysIso(weekStart, 6))) throw new Error(`${file.name} covers ${bulk.period.start} to ${bulk.period.end}, but the chosen week is ${weekStart} to ${addDaysIso(weekStart, 6)}. Export the bulk file for exactly that week, or pick the matching week above.`);
+      const untargetedRows = untargetedSalesFromBulk(bulk.ads, products.map(product => product.asin).filter(Boolean));
+      if (untargetedRows) untargeted = { weekStart, endDate: bulk.period?.end ?? addDaysIso(weekStart, 6), file: file.name, dataAsOf: bulk.generatedAt ?? new Date().toISOString(), ...untargetedRows };
+      else importNotes.push("This bulk file has no Sponsored Products search terms, so Untargeted was not updated. Include search term data when you export it.");
       let csv = bulkAdsToProductStatsCsv(bulk.ads);
       if (sbRows && sbReport) {
         await step(Math.round(10 + 40 * index / files.length), "Splitting Sponsored Brands per product…");
         const sb = sbAdsByAsin(await readAuditFile(file), sbRows, sbReport.name);
         csv = [csv, ...sb.lines].join("\n");
-        sbNotes.push(...sb.notes);
+        importNotes.push(...sb.notes);
       }
       texts.push({ name: sbReport && sbRows ? `${file.name} + ${sbReport.name}` : file.name, text: csv });
       // The file is a snapshot, usually taken before Amazon has finished crediting the week's ad sales.
@@ -597,7 +597,11 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     await step(60, "Matching ASINs to products…");
     const { snapshots, missing } = importWeeklyPerformanceCsv(texts, products.map(product => product.asin).filter(Boolean), weekStart, asin => cacheRef.current[performanceCacheKey(asin, weekStart)]);
     await step(80, `Saving ${snapshots.length} products…`);
-    const warning = savePerformanceSnapshot(...snapshots);
+    let warning = savePerformanceSnapshot(...snapshots);
+    if (untargeted) try {
+      const weeks = withBulkUntargetedWeek(parseBulkUntargetedStore(dashboardStorage().getItem(PPC_BULK_UNTARGETED_KEY)), untargeted);
+      dashboardStorage().setItem(PPC_BULK_UNTARGETED_KEY, JSON.stringify({ version: 1, entries: weeks }));
+    } catch { warning = [warning, "The Untargeted report could not be saved."].filter(Boolean).join(" "); }
     const history = withWeeklyImportHistoryEntry(parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY)), {
       id: crypto.randomUUID(), importedAt: new Date().toISOString(), weekStart, files: texts.map(file => file.name),
       products: snapshots.length, missing: missing.length, by: readStoredPipelineSession()?.name || "Unknown user",
@@ -605,13 +609,7 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
     dashboardStorage().setItem(PPC_WEEKLY_IMPORT_HISTORY_KEY, JSON.stringify({ version: 1, entries: history }));
     setImportHistory(Object.values(history));
     progress({ percent: 100, label: "Completed" });
-    return { products: snapshots.length, missing: missing.length, warning, notice: [...sbNotes, notice].filter(Boolean).join(" ") };
-  };
-  // Opens the saved report for this product and week; only a week without one is requested from Scale Insights.
-  const openUntargeted = () => {
-    const saved = parseUntargetedOpportunityCache(dashboardStorage().getItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY));
-    setUntargetedRefresh(saved[untargetedOpportunityCacheKey("US", selectedAsin, activeWeekStart)] ? 0 : 1);
-    setPlanningPopup("untargeted");
+    return { products: snapshots.length, missing: missing.length, warning, notice: [...importNotes, notice].filter(Boolean).join(" ") };
   };
   const openImport = () => {
     setImportHistory(Object.values(parseWeeklyImportHistory(dashboardStorage().getItem(PPC_WEEKLY_IMPORT_HISTORY_KEY))).sort((a, b) => b.importedAt.localeCompare(a.importedAt)));
@@ -989,12 +987,12 @@ export function PpcPerformanceDashboard({ initialToday, remoteSync, sharedSaveSt
           {(visible => <div className={visible ? ws.performanceSync : "sr-only"}><span role="status" className={displayedPerformanceLoad.status === "error" ? ws.performanceError : ""}><i />{displayedPerformanceLoad.message}</span>{displayedPerformanceLoad.authorizationUrl ? <a href={displayedPerformanceLoad.authorizationUrl}>Connect Scale Insights</a> : null}{visible ? null : displayedPerformanceLoad.warnings.map(warning => <span key={warning}>{warning}</span>)}</div>)(displayedPerformanceLoad.status === "error" || !!displayedPerformanceLoad.authorizationUrl)}
 
           <section ref={weeklyTableRef} className={`${ws.card} ${ws.performanceCard} ${ws.weeklyTableCard}`} aria-labelledby="weekly-table-heading">
-            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={openUntargeted}><Crosshair aria-hidden="true" />Untargeted</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("campaigns")}><Megaphone aria-hidden="true" />Campaigns</button></div> : null}</div>
+            <div className={ws.performanceHeading}><h3 id="weekly-table-heading"><Table2 />Six-Week Metrics</h3>{selectedAsin ? <div className={ws.performanceHeadingButtons}><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("str")}><Search aria-hidden="true" />STR</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("targets")}><Target aria-hidden="true" />Targets</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("untargeted")}><Crosshair aria-hidden="true" />Untargeted</button><button type="button" className={ws.secondaryButton} aria-haspopup="dialog" onClick={() => setPlanningPopup("campaigns")}><Megaphone aria-hidden="true" />Campaigns</button></div> : null}</div>
             <WeeklyPerformanceTable columns={performanceColumns} selectedWeekStart={activeWeekStart} importedLocked={importedMetricsLocked} onChange={patchReport} />
           </section>
 
           {planningPopup === "untargeted" ? <div className={ws.planningPopupBackdrop} role="dialog" aria-modal="true" aria-label="Untargeted Sales Opportunities" onMouseDown={event => { if (event.target === event.currentTarget) setPlanningPopup(""); }}><div className={`${ws.planningPopupPanel} ${ws.planningPopupWide}`}><button type="button" autoFocus className={ws.planningPopupClose} aria-label="Close Untargeted Sales Opportunities" onClick={() => setPlanningPopup("")}><X aria-hidden="true" /></button>
-            <UntargetedSalesOpportunities asin={selectedAsin} country="US" weekStart={activeWeekStart} refreshVersion={untargetedRefresh} onRefresh={() => setUntargetedRefresh(value => value + 1)} onPpcClicksLoaded={receiveOpportunityPpcClicks} />
+            <UntargetedSalesOpportunities asin={selectedAsin} weekStart={activeWeekStart} onImport={() => { setPlanningPopup(""); openImport(); }} />
           </div></div> : null}
           {planningPopup === "str" || planningPopup === "targets" || planningPopup === "campaigns" ? <TermHistoryPanel key={`${planningPopup}:${selectedAsin}`} kind={planningPopup} asin={selectedAsin} sku={selectedProduct.sku} productName={selectedProduct.name} today={initialToday} onClose={() => setPlanningPopup("")} /> : null}
 

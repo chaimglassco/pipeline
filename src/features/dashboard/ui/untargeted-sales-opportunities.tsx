@@ -1,34 +1,14 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Copy, ExternalLink, SquarePlus, Target, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Copy, ExternalLink, FileUp, SquarePlus, Target } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { withPpcBasePath } from "@/lib/glassco-apps";
-import { getPipelineAuthorizationHeader } from "@/lib/pipeline-session";
-import {
-  parseUntargetedOpportunityCache,
-  parseUntargetedSalesOpportunities,
-  PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY,
-  untargetedOpportunityCacheKey,
-  withUntargetedOpportunityCacheEntry,
-  type UntargetedOpportunityCache,
-  type UntargetedOpportunityType,
-  type UntargetedSalesOpportunities,
-} from "../domain/untargeted-sales-opportunities";
+import { parseBulkUntargetedStore, PPC_BULK_UNTARGETED_KEY } from "../domain/bulk-untargeted-sales";
+import type { UntargetedOpportunityType } from "../domain/untargeted-sales-opportunities";
 import { getScaleInsightsKeywordCampaignCreationHref, getScaleInsightsSearchTermHref } from "../domain/ppc-analysis-navigation";
+import { adSalesSettledOn } from "../domain/weekly-csv-import";
 import { dashboardStorage } from "../state/shared-dashboard-client";
 import ws from "./ppc-performance-workspace.module.css";
 import styles from "./campaign-weekly-comparison.module.css";
-
-type LoadState = {
-  key: string;
-  status: "idle" | "loading" | "authorization" | "ready" | "unsupported" | "error";
-  message: string;
-  report?: UntargetedSalesOpportunities;
-  authorizationUrl?: string;
-  requestId?: string;
-};
-
-export type OpportunityPpcClickTotal = { asin: string; country: string; weekStart: string; ppcClicks: number };
 
 const INITIAL_ROW_COUNT = 10;
 const COPY_FEEDBACK_MS = 2_000;
@@ -45,13 +25,7 @@ const SORT_LABELS: Record<SortMetric, string> = {
   acos: "ACOS",
 };
 
-function formatCurrency(value: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
-  } catch {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
-  }
-}
+const formatCurrency = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00.000Z`));
@@ -102,16 +76,21 @@ function copyTermForScaleInsights(term: string) {
   void navigator.clipboard.writeText(term).catch(() => undefined);
 }
 
-export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, refreshVersion, onRefresh, onPpcClicksLoaded }: { asin: string; country?: string; weekStart: string; refreshVersion: number; onRefresh?: () => void; onPpcClicksLoaded?: (total: OpportunityPpcClickTotal) => void }) {
-  const reportKey = untargetedOpportunityCacheKey(country, asin, weekStart);
-  const selectionKey = `${reportKey}:${refreshVersion}`;
-  const cacheRef = useRef<UntargetedOpportunityCache | null>(null);
-  if (cacheRef.current === null) {
-    cacheRef.current = typeof window === "undefined"
-      ? {}
-      : parseUntargetedOpportunityCache(dashboardStorage().getItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY));
-  }
-  const handledRefreshes = useRef(new Map<string, number>());
+/** Untargeted sales for one product and week, from the Amazon bulk file imported for that week. Makes no Scale Insights requests. */
+export function UntargetedSalesOpportunities({ asin, weekStart, onImport }: { asin: string; weekStart: string; onImport?: () => void }) {
+  const selectionKey = `${asin}:${weekStart}`;
+  const saved = dashboardStorage().getItem(PPC_BULK_UNTARGETED_KEY);
+  const report = useMemo(() => {
+    const week = parseBulkUntargetedStore(saved)[weekStart];
+    if (!asin || !week) return null;
+    const product = asin.trim().toUpperCase();
+    return {
+      ...week,
+      partial: week.dataAsOf.slice(0, 10) < adSalesSettledOn(weekStart),
+      shared: week.shared.find(item => item.asin === product)?.terms ?? 0,
+      opportunities: week.rows.filter(row => row.asin === product).map(row => ({ ...row, acos: row.sales > 0 ? row.spend / row.sales * 100 : null })),
+    };
+  }, [asin, saved, weekStart]);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const [showAll, setShowAll] = useState(false);
   const [selection, setSelection] = useState<{ key: string; terms: Set<string> }>(() => ({ key: selectionKey, terms: new Set() }));
@@ -120,82 +99,6 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
   const [minimumSales, setMinimumSales] = useState("");
   const [maximumAcos, setMaximumAcos] = useState("");
   const [sort, setSort] = useState<{ metric: SortMetric; direction: SortDirection }>({ metric: "sales", direction: "desc" });
-  const [loadState, setLoadState] = useState<LoadState>({ key: "", status: "idle", message: "" });
-
-  useEffect(() => {
-    if (!asin) return;
-    const controller = new AbortController();
-    const cached = (cacheRef.current ?? {})[reportKey];
-    const handled = handledRefreshes.current;
-    const handledRefresh = handled.get(reportKey) ?? 0;
-    if (refreshVersion <= handledRefresh) {
-      setLoadState(cached
-        ? { key: reportKey, status: "ready", message: "", report: cached }
-        : { key: reportKey, status: "idle", message: "No saved report for this product and week. Use Refresh to load it." });
-      return () => controller.abort();
-    }
-    handled.set(reportKey, refreshVersion);
-    let settled = false;
-    setShowAll(false);
-    setLoadState({ key: reportKey, status: "loading", message: "Finding converting PPC search terms and their primary source campaigns…", report: cached });
-    const query = new URLSearchParams({ asin, country, weekStart });
-    void fetch(withPpcBasePath(`/api/dashboard/untargeted-opportunities?${query}`), {
-      headers: getPipelineAuthorizationHeader(), cache: "no-store", signal: controller.signal,
-    }).then(async response => {
-      const value: unknown = await response.json();
-      if (controller.signal.aborted) return;
-      settled = true;
-      if (response.status === 409 && value && typeof value === "object") {
-        const candidate = value as { authorizationRequired?: unknown; authorizationUrl?: unknown };
-        if (candidate.authorizationRequired === true && typeof candidate.authorizationUrl === "string") {
-          const authorizationUrl = new URL(candidate.authorizationUrl);
-          if (authorizationUrl.protocol === "https:" && (authorizationUrl.hostname === "vercel.com" || authorizationUrl.hostname.endsWith(".vercel.com"))) {
-            setLoadState({ key: reportKey, status: "authorization", message: "Connect Scale Insights to find untargeted sales opportunities.", authorizationUrl: authorizationUrl.toString(), report: cached });
-            return;
-          }
-        }
-      }
-      if (!response.ok || !value || typeof value !== "object") {
-        const candidate = value && typeof value === "object" ? value as { error?: unknown; code?: unknown; requestId?: unknown } : {};
-        if (candidate.code === "opportunity_capability_missing") {
-          setLoadState({ key: reportKey, status: "unsupported", message: "The connected Scale Insights account does not expose both PPC search-term performance and campaign-attribution reporting.", requestId: typeof candidate.requestId === "string" ? candidate.requestId : undefined, report: cached });
-          return;
-        }
-        const error = new Error(typeof candidate.error === "string" ? candidate.error : "Untargeted sales opportunities are temporarily unavailable.") as Error & { requestId?: string };
-        if (typeof candidate.requestId === "string") error.requestId = candidate.requestId;
-        throw error;
-      }
-      const report = parseUntargetedSalesOpportunities((value as { opportunities?: unknown }).opportunities);
-      if (!report || report.asin !== asin.toUpperCase() || report.country !== country || report.period.startDate !== weekStart) throw new Error("Scale Insights returned invalid opportunity data.");
-      cacheRef.current = withUntargetedOpportunityCacheEntry(cacheRef.current ?? {}, report);
-      try {
-        dashboardStorage().setItem(PPC_UNTARGETED_OPPORTUNITIES_CACHE_KEY, JSON.stringify({ version: 1, entries: cacheRef.current }));
-      } catch {
-        // Keep the validated result in memory when browser storage is unavailable.
-      }
-      setLoadState({ key: reportKey, status: "ready", message: "", report });
-    }).catch(error => {
-      if (controller.signal.aborted || (error as Error).name === "AbortError") return;
-      settled = true;
-      setLoadState({ key: reportKey, status: "error", message: error instanceof Error ? error.message : "Untargeted sales opportunities are temporarily unavailable.", requestId: (error as Error & { requestId?: string }).requestId, report: cached });
-    });
-    return () => {
-      controller.abort();
-      // An interrupted request was not answered, so the same refresh may run again.
-      if (!settled) handled.set(reportKey, handledRefresh);
-    };
-  }, [asin, country, refreshVersion, reportKey, weekStart]);
-
-  const displayedState: LoadState = !asin
-    ? { key: reportKey, status: "idle", message: "Add an ASIN to check untargeted sales opportunities." }
-    : loadState.key === reportKey
-      ? loadState
-      : { key: reportKey, status: "idle", message: "No saved report for this product and week. Use Refresh to load it." };
-  const report = displayedState.report;
-  useEffect(() => {
-    if (report?.ppcClicks == null) return;
-    onPpcClicksLoaded?.({ asin: report.asin, country: report.country, weekStart: report.period.startDate, ppcClicks: report.ppcClicks });
-  }, [onPpcClicksLoaded, report]);
   const filteredRows = useMemo(() => {
     if (!report) return [];
     const minSales = numericFilter(minimumSales) ?? 0;
@@ -226,8 +129,8 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
   const metricTotals: Record<SortMetric, string> = {
     impressions: new Intl.NumberFormat("en-US").format(totals.impressions),
     clicks: new Intl.NumberFormat("en-US").format(totals.clicks),
-    spend: formatCurrency(totals.spend, report?.currency || "USD"),
-    sales: formatCurrency(totals.sales, report?.currency || "USD"),
+    spend: formatCurrency(totals.spend),
+    sales: formatCurrency(totals.sales),
     orders: new Intl.NumberFormat("en-US").format(totals.orders),
     acos: totals.acos == null ? "—" : `${Math.round(totals.acos)}%`,
   };
@@ -235,7 +138,7 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
   const visibleSearchTerms = visibleRows.filter(row => row.type === "Search term").map(row => row.term);
   const allVisibleSearchTermsSelected = visibleSearchTerms.length > 0 && visibleSearchTerms.every(term => selectedTerms.has(term));
   const someVisibleSearchTermsSelected = visibleSearchTerms.some(term => selectedTerms.has(term));
-  const selectedTermList = displayedState.status === "ready" ? [...selectedTerms] : [];
+  const selectedTermList = [...selectedTerms];
   const bulkCampaignHref = getScaleInsightsKeywordCampaignCreationHref(asin, selectedTermList);
 
   useEffect(() => {
@@ -267,20 +170,19 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
 
   return <section className={`${ws.card} ${styles.comparisonCard}`} aria-labelledby="untargeted-opportunities-heading">
     <header className={styles.comparisonHeader}>
-      <div><h3 id="untargeted-opportunities-heading"><Target aria-hidden="true" />Untargeted Sales Opportunities</h3><p>PPC search terms and product ASINs with at least one attributed order and no exact PPC target.</p></div>
-      {report ? <span className={report.dataState === "Partial" ? styles.partialBadge : styles.finalBadge}>{report.dataState}</span> : null}
-      {onRefresh ? <button type="button" className={ws.secondaryButton} disabled={!asin || displayedState.status === "loading"} onClick={onRefresh}><RefreshCw aria-hidden="true" />Refresh</button> : null}
+      <div><h3 id="untargeted-opportunities-heading"><Target aria-hidden="true" />Untargeted Sales Opportunities</h3><p>Sponsored Products search terms and product ASINs with at least one order and no active exact target, from the Amazon bulk file.</p></div>
+      {report ? <span className={report.partial ? styles.partialBadge : styles.finalBadge}>{report.partial ? "Partial" : "Final"}</span> : null}
+      {onImport ? <button type="button" className={ws.secondaryButton} onClick={onImport}><FileUp aria-hidden="true" />Import bulk file</button> : null}
     </header>
 
-    {displayedState.status === "idle" ? <div className={styles.stateMessage}><span>{displayedState.message}</span></div> : null}
-    {displayedState.status === "loading" ? <div className={styles.stateMessage} role="status"><RefreshCw className={styles.loadingIcon} aria-hidden="true" /><span>{displayedState.message}</span></div> : null}
-    {displayedState.status === "authorization" ? <div className={styles.stateMessage}><span>{displayedState.message}</span><a href={displayedState.authorizationUrl}>Connect Scale Insights</a></div> : null}
-    {displayedState.status === "unsupported" ? <div className={`${styles.stateMessage} ${styles.capabilityState}`} role="status"><span className={styles.errorCopy}><strong>Opportunity reporting is unavailable</strong><span>{displayedState.message}</span>{displayedState.requestId ? <small>Reference ID: {displayedState.requestId}</small> : null}</span></div> : null}
-    {displayedState.status === "error" ? <div className={`${styles.stateMessage} ${styles.errorState}`} role="alert"><span className={styles.errorCopy}><strong>Opportunities could not be loaded</strong><span>{displayedState.message} Use Refresh to try again.</span>{displayedState.requestId ? <small>Reference ID: {displayedState.requestId}</small> : null}</span></div> : null}
+    {!report ? <div className={styles.stateMessage}><span>{asin ? `No bulk file search terms are saved for the week of ${formatDate(weekStart)}. Import that week's Amazon bulk file (.xlsx) to fill this report. Weeks imported before this report used bulk files need importing once more.` : "Add an ASIN to check untargeted sales opportunities."}</span></div> : null}
 
     {report ? <>
-      <div className={styles.opportunityMeta}><span><small>Reporting period</small><strong>{formatDate(report.period.startDate)} – {formatDate(report.period.endDate)}</strong></span><span><small>Matched opportunities</small><strong>{report.opportunities.length}</strong></span><small>Orders ≥ 1 and explicitly not exact-targeted.</small></div>
-      {report.warnings.length ? <ul className={styles.warnings}>{report.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+      <div className={styles.opportunityMeta}><span><small>Reporting period</small><strong>{formatDate(report.weekStart)} – {formatDate(report.endDate)}</strong></span><span><small>Matched opportunities</small><strong>{report.opportunities.length}</strong></span><span><small>Bulk file</small><strong>{report.file}</strong></span></div>
+      {report.partial || report.shared ? <ul className={styles.warnings}>
+        {report.partial ? <li>Amazon was still adding ad sales for this week when the file was made ({formatDate(report.dataAsOf.slice(0, 10))}). Import a fresh one on or after {formatDate(adSalesSettledOn(weekStart))} for final numbers.</li> : null}
+        {report.shared ? <li>{report.shared} more converting {report.shared === 1 ? "term is" : "terms are"} left out: {report.shared === 1 ? "its ad group" : "their ad groups"} had clicks on several products, and the bulk file does not say which one sold.</li> : null}
+      </ul> : null}
       <div className={styles.opportunityFilters} aria-label="Opportunity criteria">
         <label><span>Type</span><select aria-label="Opportunity type" value={typeFilter} onChange={event => setTypeFilter(event.target.value as "All" | UntargetedOpportunityType)}><option>All</option><option>Search term</option><option>Product ASIN</option></select></label>
         <label><span>Minimum Sales</span><input aria-label="Minimum PPC Sales" type="number" min="0" step="1" placeholder="Any" value={minimumSales} onChange={event => setMinimumSales(event.target.value)} /></label>
@@ -289,10 +191,10 @@ export function UntargetedSalesOpportunities({ asin, country = "US", weekStart, 
       {filteredRows.length ? <div className={styles.baselineTable}>
         <div className={styles.baselineSummary}><strong>{filteredRows.length} match{filteredRows.length === 1 ? "" : "es"}</strong>
         {filteredRows.some(row => row.type === "Search term") ? <div className={styles.bulkCampaignBar}><span role="status" aria-live="polite" aria-label={`${selectedTerms.size} search term${selectedTerms.size === 1 ? "" : "s"} selected`}><strong>{selectedTerms.size}</strong> search term{selectedTerms.size === 1 ? "" : "s"} selected</span>{selectedTerms.size ? <a className={styles.bulkCampaignButton} href={bulkCampaignHref} target="_blank" rel="noopener noreferrer" aria-label={`Create bulk campaigns for ${selectedTerms.size} selected search ${selectedTerms.size === 1 ? "term" : "terms"}`}><SquarePlus aria-hidden="true" />Create Bulk Campaigns</a> : <button type="button" className={styles.bulkCampaignButton} disabled><SquarePlus aria-hidden="true" />Create Bulk Campaigns</button>}</div> : null}</div>
-        <div className={styles.tableScroll}><table className={styles.opportunityTable} aria-label="Untargeted sales opportunities"><thead><tr><th className={styles.selectionCell}><input ref={selectAllRef} type="checkbox" aria-label="Select all visible search terms" checked={allVisibleSearchTermsSelected} disabled={displayedState.status !== "ready" || !visibleSearchTerms.length} onChange={toggleVisibleSearchTerms} /></th><th>Search Term</th>{(Object.keys(SORT_LABELS) as SortMetric[]).map(metric => <SortableMetricHeader key={metric} metric={metric} total={metricTotals[metric]} activeMetric={sort.metric} direction={sort.direction} onSort={updateSort} />)}<th>Status</th></tr></thead><tbody>{visibleRows.map(row => <tr key={`${row.type}:${row.term}`}>
-          <td className={styles.selectionCell}>{row.type === "Search term" ? <input type="checkbox" aria-label={`Select search term ${row.term}`} checked={selectedTerms.has(row.term)} disabled={displayedState.status !== "ready"} onChange={() => toggleTerm(row.term)} /> : null}</td>
-          <th scope="row"><span className={styles.opportunityTerm}>{row.type === "Product ASIN" ? <a className={styles.productAsinLink} href={`https://www.amazon.com/dp/${encodeURIComponent(row.term)}`} target="_blank" rel="noopener noreferrer"><span>{row.term}</span></a> : <span className={styles.campaignName}>{row.term}</span>}<CopyTermButton term={row.term} /><a className={styles.sourceLink} href={getScaleInsightsSearchTermHref(asin, report.period.startDate, report.period.endDate)} target="_blank" rel="noopener noreferrer" aria-label={`Open Scale Insights Search terms for ${row.term}`} title="Open Scale Insights Search terms and copy this value for Instant Search" onClick={() => copyTermForScaleInsights(row.term)}><ExternalLink aria-hidden="true" /></a></span></th>
-          <td>{new Intl.NumberFormat("en-US").format(row.impressions)}</td><td>{new Intl.NumberFormat("en-US").format(row.clicks)}</td><td>{formatCurrency(row.spend, report.currency)}</td><td><strong>{formatCurrency(row.sales, report.currency)}</strong></td><td>{row.orders}</td><td>{row.acos == null ? "—" : `${Math.round(row.acos)}%`}</td><td><span className={styles.untargetedBadge}>Not targeted</span></td>
+        <div className={styles.tableScroll}><table className={styles.opportunityTable} aria-label="Untargeted sales opportunities"><thead><tr><th className={styles.selectionCell}><input ref={selectAllRef} type="checkbox" aria-label="Select all visible search terms" checked={allVisibleSearchTermsSelected} disabled={!visibleSearchTerms.length} onChange={toggleVisibleSearchTerms} /></th><th>Search Term</th>{(Object.keys(SORT_LABELS) as SortMetric[]).map(metric => <SortableMetricHeader key={metric} metric={metric} total={metricTotals[metric]} activeMetric={sort.metric} direction={sort.direction} onSort={updateSort} />)}<th>Status</th></tr></thead><tbody>{visibleRows.map(row => <tr key={`${row.type}:${row.term}`}>
+          <td className={styles.selectionCell}>{row.type === "Search term" ? <input type="checkbox" aria-label={`Select search term ${row.term}`} checked={selectedTerms.has(row.term)} onChange={() => toggleTerm(row.term)} /> : null}</td>
+          <th scope="row"><span className={styles.opportunityTerm}>{row.type === "Product ASIN" ? <a className={styles.productAsinLink} href={`https://www.amazon.com/dp/${encodeURIComponent(row.term)}`} target="_blank" rel="noopener noreferrer"><span>{row.term}</span></a> : <span className={styles.campaignName}>{row.term}</span>}<CopyTermButton term={row.term} /><a className={styles.sourceLink} href={getScaleInsightsSearchTermHref(asin, report.weekStart, report.endDate)} target="_blank" rel="noopener noreferrer" aria-label={`Open Scale Insights Search terms for ${row.term}`} title="Open Scale Insights Search terms and copy this value for Instant Search" onClick={() => copyTermForScaleInsights(row.term)}><ExternalLink aria-hidden="true" /></a></span></th>
+          <td>{new Intl.NumberFormat("en-US").format(row.impressions)}</td><td>{new Intl.NumberFormat("en-US").format(row.clicks)}</td><td>{formatCurrency(row.spend)}</td><td><strong>{formatCurrency(row.sales)}</strong></td><td>{row.orders}</td><td>{row.acos == null ? "—" : `${Math.round(row.acos)}%`}</td><td><span className={styles.untargetedBadge}>Not targeted</span></td>
         </tr>)}</tbody></table></div>
         {filteredRows.length > INITIAL_ROW_COUNT ? <button type="button" className={styles.showAllButton} onClick={() => setShowAll(value => !value)}>{showAll ? "Show first 10" : `Show all ${filteredRows.length}`}</button> : null}
       </div> : <p className={styles.emptyCategory}>No confirmed untargeted sales opportunities match these criteria.</p>}

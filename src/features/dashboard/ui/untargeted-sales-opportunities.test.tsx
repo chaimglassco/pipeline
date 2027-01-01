@@ -1,43 +1,36 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PPC_BULK_UNTARGETED_KEY } from "../domain/bulk-untargeted-sales";
 import { UntargetedSalesOpportunities } from "./untargeted-sales-opportunities";
 
-function payload() {
-  return {
-    asin: "B012345678", country: "US", currency: "USD", dataState: "Final",
-    ppcClicks: 55,
-    period: { startDate: "2026-09-02", endDate: "2026-09-08" },
-    freshness: { searchDataAsOf: "2026-09-09", coverageDataAsOf: "2026-09-09" }, warnings: [],
-    opportunities: Array.from({ length: 11 }, (_, index) => ({
-      term: index === 1 ? "B0ABCDEF12" : `search term ${index + 1}`,
-      type: index === 1 ? "Product ASIN" : "Search term", sourceCampaignId: `campaign-${index + 1}`, sourceAdGroupId: `ad-group-${index + 1}`, sourceKeyword: `keyword ${index + 1}`, sourceMatchType: "broad", sales: 110 - index * 10, orders: index + 1, spend: 10, impressions: 1000 - index, clicks: 5, acos: 10 + index,
-    })),
-  };
+const WEEK = "2026-09-02";
+function save(values: Record<string, unknown> = {}) {
+  const rows = Array.from({ length: 11 }, (_, index) => ({
+    asin: "B012345678", term: index === 1 ? "B0ABCDEF12" : `search term ${index + 1}`, type: index === 1 ? "Product ASIN" : "Search term",
+    sales: 110 - index * 10, orders: index + 1, spend: 10, impressions: 1000 - index, clicks: 5,
+  }));
+  window.localStorage.setItem(PPC_BULK_UNTARGETED_KEY, JSON.stringify({ version: 1, entries: { [WEEK]: {
+    weekStart: WEEK, endDate: "2026-09-08", file: "Sep 2 - 8.xlsx", dataAsOf: "2026-09-20T10:00:00.000Z", shared: [], rows: [...rows, { ...rows[0], asin: "B099999999", term: "another product" }], ...values,
+  } } }));
 }
 
 describe("UntargetedSalesOpportunities", () => {
   afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it("loads when refreshed, shows converting matches, and filters without another request", async () => {
+  it("shows the saved bulk file matches of this product and filters them without any request", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
-    const fetchMock = vi.fn(async (url: string, options?: RequestInit) => { void url; void options; return { ok: true, status: 200, json: async () => ({ opportunities: payload() }) }; });
-    const onPpcClicksLoaded = vi.fn();
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const view = render(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={0} onPpcClicksLoaded={onPpcClicksLoaded} />);
+    save();
+    render(<UntargetedSalesOpportunities asin="B012345678" weekStart={WEEK} />);
     const region = screen.getByRole("region", { name: "Untargeted Sales Opportunities" });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(within(region).queryByRole("button", { name: "Load Opportunities" })).not.toBeInTheDocument();
-    expect(within(region).getByText(/No saved report for this product and week/i)).toBeVisible();
-    view.rerender(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={1} onPpcClicksLoaded={onPpcClicksLoaded} />);
-    expect(within(region).queryByLabelText("Reporting week")).not.toBeInTheDocument();
-    const table = await within(region).findByRole("table", { name: "Untargeted sales opportunities" });
-    await waitFor(() => expect(onPpcClicksLoaded).toHaveBeenCalledWith({ asin: "B012345678", country: "US", weekStart: "2026-09-02", ppcClicks: 55 }));
+    const table = within(region).getByRole("table", { name: "Untargeted sales opportunities" });
+    expect(within(region).getByText("Final")).toBeVisible();
+    expect(within(region).getByText("Sep 2 - 8.xlsx")).toBeVisible();
+    expect(within(region).queryByText("another product")).toBeNull();
     expect(within(table).getAllByRole("columnheader").map(header => header.querySelector("button")?.textContent ?? header.textContent)).toEqual(["", "Search Term", "Impressions", "Clicks", "Spend", "Sales", "Orders", "ACOS", "Status"]);
     expect(within(table).getByRole("columnheader", { name: /Sales/ })).toHaveAttribute("aria-sort", "descending");
-    expect(fetchMock.mock.calls[0][0]).toContain("weekStart=2026-09-02");
-    expect(fetchMock.mock.calls[0][0]).not.toMatch(/weeks=12|history=1/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(within(table).getAllByText("Not targeted")).toHaveLength(10);
     expect(within(table).getByLabelText("Total Impressions")).toHaveTextContent("10,945");
@@ -100,24 +93,24 @@ describe("UntargetedSalesOpportunities", () => {
     expect(within(table).getByLabelText("Total ACOS")).toHaveTextContent("10%");
     expect(within(table).getByRole("link", { name: "B0ABCDEF12" })).toHaveAttribute("href", "https://www.amazon.com/dp/B0ABCDEF12");
     expect(within(table).queryByRole("link", { name: /Create .* campaign in Scale Insights for B0ABCDEF12/ })).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(region).queryByRole("button", { name: "Fetch Again" })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("restores the latest validated result and refreshes it only on a new shared request", async () => {
-    const fetchMock = vi.fn(async (url: string, options?: RequestInit) => { void url; void options; return { ok: true, status: 200, json: async () => ({ opportunities: payload() }) }; });
-    vi.stubGlobal("fetch", fetchMock);
-    const view = render(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={0} />);
-    view.rerender(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={1} />);
-    await screen.findByRole("table", { name: "Untargeted sales opportunities" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    view.unmount();
-    render(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={0} />);
-    await screen.findByRole("table", { name: "Untargeted sales opportunities" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    cleanup();
-    const refreshed = render(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={0} />);
-    refreshed.rerender(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-09-02" refreshVersion={2} />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  it("asks for the week's bulk file when none is saved", () => {
+    save();
+    const onImport = vi.fn();
+    render(<UntargetedSalesOpportunities asin="B012345678" weekStart="2026-08-26" onImport={onImport} />);
+    expect(screen.getByText(/No bulk file search terms are saved for the week of Aug 26, 2026\./)).toBeVisible();
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Import bulk file" }));
+    expect(onImport).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when the file was made too early and when terms could not be tied to one product", () => {
+    save({ dataAsOf: "2026-09-10T10:00:00.000Z", shared: [{ asin: "B012345678", terms: 2 }] });
+    render(<UntargetedSalesOpportunities asin="B012345678" weekStart={WEEK} />);
+    expect(screen.getByText("Partial")).toBeVisible();
+    expect(screen.getByText(/file was made \(Sep 10, 2026\)\. Import a fresh one on or after Sep 16, 2026/)).toBeVisible();
+    expect(screen.getByText(/^2 more converting terms are left out/)).toBeVisible();
   });
 });

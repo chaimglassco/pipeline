@@ -635,3 +635,7 @@ Added an Excel export of the visible Products list with ASIN, SKU, title, price,
 ## 2027-01-01 — Dashboard cards removed
 
 Removed Campaign Week-over-Week Comparison, Untargeted Sales Opportunities and Search Query Performance (SQP) cards from the product dashboard. Untargeted Sales Opportunities now opens from an Untargeted button beside Targets: it shows the saved report for the product and week, requests one only when none is saved, and has its own Refresh. Saved data, its shared stores and the API routes are kept. Saved search term reports still fill in PPC clicks for weeks whose own numbers lack them. Refresh Data now requests weekly performance only.
+
+## 2027-01-01 — Untargeted reads the Amazon bulk file
+
+The Untargeted pop-up no longer requests Scale Insights. Importing a week's Amazon bulk file (.xlsx) also saves that week's converting Sponsored Products search terms in the shared store `glassco.ppcBulkUntargeted.v1`, replacing that week and keeping the newest 26. A term is listed when the product has at least one order from it and no enabled exact keyword, or product target for an ASIN, in an enabled ad group that advertises it. The search term report names no product, so a term is credited only when one product took every click in the ad group; others are counted in a note. Sponsored Brands terms are left out. A file without search terms leaves the saved report unchanged and says so. Weeks imported earlier need importing once more.
